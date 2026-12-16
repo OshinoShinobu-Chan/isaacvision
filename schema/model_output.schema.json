@@ -1,0 +1,530 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://isaacvision.local/schema/model_output.schema.json",
+  "title": "IsaacVision Model Output",
+  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.1）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "game_state",
+    "active_items",
+    "health",
+    "resources",
+    "stats",
+    "deal_chance",
+    "enemies",
+    "obstacles",
+    "pickups",
+    "chests",
+    "room"
+  ],
+  "definitions": {
+    "unit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "heartSlot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "fill"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["red", "rotten", "soul", "black", "bone", "broken", "coin"]
+        },
+        "fill": {
+          "type": "string",
+          "enum": ["full", "half", "empty"]
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["speed", "tears", "damage", "range", "shot_speed", "luck"],
+      "properties": {
+        "speed": { "type": ["number", "null"] },
+        "tears": { "type": ["number", "null"] },
+        "damage": { "type": ["number", "null"] },
+        "range": { "type": ["number", "null"] },
+        "shot_speed": { "type": ["number", "null"] },
+        "luck": { "type": ["number", "null"] }
+      }
+    },
+    "dealChance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["devil", "angel", "duality"],
+      "properties": {
+        "devil": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "angel": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "duality": { "type": "boolean" }
+      }
+    },
+    "pickup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "subtype", "detail", "x", "y"],
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "heart",
+            "coin",
+            "bomb",
+            "key",
+            "battery",
+            "bag",
+            "card",
+            "rune",
+            "pill",
+            "trinket",
+            "other",
+            "unknown"
+          ]
+        },
+        "subtype": { "type": ["string", "null"] },
+        "detail": {
+          "type": ["string", "null"],
+          "description": "可选的具体名称或编号（卡牌/符文/药丸/饰品等识别得出时填写），识别不了或无需填写时为 null。"
+        },
+        "x": { "$ref": "#/definitions/unit" },
+        "y": { "$ref": "#/definitions/unit" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "category": { "const": "heart" } },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": {
+              "subtype": {
+                "type": "string",
+                "enum": [
+                  "red_heart",
+                  "half_red_heart",
+                  "soul_heart",
+                  "half_soul_heart",
+                  "black_heart",
+                  "eternal_heart",
+                  "gold_heart",
+                  "bone_heart",
+                  "rotten_heart",
+                  "double_heart",
+                  "scared_heart",
+                  "blended_heart"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "category": { "const": "coin" } },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": {
+              "subtype": {
+                "type": "string",
+                "enum": [
+                  "penny",
+                  "nickel",
+                  "dime",
+                  "double_penny",
+                  "lucky_penny",
+                  "sticky_nickel",
+                  "golden_penny"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "category": { "const": "bomb" } },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": {
+              "subtype": {
+                "type": "string",
+                "enum": [
+                  "bomb",
+                  "double_bomb",
+                  "troll_bomb",
+                  "golden_bomb",
+                  "mega_troll_bomb",
+                  "golden_troll_bomb",
+                  "giga_bomb",
+                  "throwable_bomb"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "category": { "const": "key" } },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": {
+              "subtype": {
+                "type": "string",
+                "enum": ["key", "golden_key", "key_ring", "charged_key"]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "category": { "const": "battery" } },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": {
+              "subtype": {
+                "type": "string",
+                "enum": ["lil_battery", "micro_battery", "mega_battery", "golden_battery"]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "category": { "const": "bag" } },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": {
+              "subtype": {
+                "type": "string",
+                "enum": ["grab_bag", "black_sack"]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "category": { "enum": ["card", "rune", "pill", "trinket"] }
+            },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": { "subtype": { "type": "null" } }
+          }
+        }
+      ]
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "game_state": {
+      "type": "string",
+      "enum": ["in_game", "cutscene", "game_over", "title_menu", "transition", "unknown"]
+    },
+    "active_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot", "selected", "item_id", "charge", "charge_mode"],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "enum": ["primary", "secondary", "pocket"]
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "当前是否选中/正在显示该主动道具。"
+          },
+          "item_id": {
+            "type": ["integer", "null"],
+            "description": "主动道具编号（Collectible ID），只给编号；空槽可为 null。"
+          },
+          "charge": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "description": "charge_mode=rooms 时为已填充格数（整数）；charge_mode=timed 时为 0~1 连续比例；charge_mode=none/unknown 时为 null。"
+          },
+          "charge_mode": {
+            "type": "string",
+            "enum": ["rooms", "timed", "none", "unknown"]
+          }
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["visible", "hearts", "eternal_heart", "gold_heart"],
+      "properties": {
+        "visible": {
+          "type": "boolean",
+          "description": "血条是否可见（如 Curse of the Unknown 时为 false）。"
+        },
+        "hearts": {
+          "type": ["array", "null"],
+          "maxItems": 18,
+          "items": { "$ref": "#/definitions/heartSlot" },
+          "description": "按血条显示顺序：从左到右、从上到下（上排填满再填下排）。永恒之心与金心是叠加效果，用独立字段表示。血条不可见时为 null。"
+        },
+        "eternal_heart": {
+          "type": ["boolean", "null"],
+          "description": "是否存在永恒之心（半颗，叠放在最后红心/骨心或第一颗魂心/黑心右半格，不占心位）。不可见时为 null。"
+        },
+        "gold_heart": {
+          "type": ["boolean", "null"],
+          "description": "是否存在金心描边（围绕最右侧的心）。不可见时为 null。"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coins", "bombs", "keys"],
+      "properties": {
+        "coins": { "type": "integer", "minimum": 0 },
+        "bombs": { "type": "integer", "minimum": 0 },
+        "keys": { "type": "integer", "minimum": 0 },
+        "golden_key": { "type": ["boolean", "null"] },
+        "golden_bomb": { "type": ["boolean", "null"] },
+        "giga_bomb": { "type": ["boolean", "null"] },
+        "soul_charges": { "type": ["integer", "null"] },
+        "blood_charges": { "type": ["integer", "null"] },
+        "poop_count": { "type": ["integer", "null"] }
+      }
+    },
+    "stats": {
+      "type": ["object", "null"],
+      "description": "Found HUD 显示的属性数值；Found HUD 关闭/隐藏时整体为 null。",
+      "additionalProperties": false,
+      "required": ["speed", "tears", "damage", "range", "shot_speed", "luck"],
+      "properties": {
+        "speed": { "type": ["number", "null"] },
+        "tears": { "type": ["number", "null"] },
+        "damage": { "type": ["number", "null"] },
+        "range": { "type": ["number", "null"] },
+        "shot_speed": { "type": ["number", "null"] },
+        "luck": { "type": ["number", "null"] }
+      }
+    },
+    "deal_chance": {
+      "type": ["object", "null"],
+      "description": "天使房/恶魔房开启率（百分比 0~100）；Found HUD 不显示时为 null。",
+      "additionalProperties": false,
+      "required": ["devil", "angel", "duality"],
+      "properties": {
+        "devil": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "angel": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "duality": {
+          "type": "boolean",
+          "description": "是否拥有二元性（Duality）；为 true 时 devil/angel 为 null。"
+        }
+      }
+    },
+    "enemies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["x", "y", "hitbox_size"],
+        "properties": {
+          "x": { "$ref": "#/definitions/unit" },
+          "y": { "$ref": "#/definitions/unit" },
+          "hitbox_size": {
+            "type": ["string", "null"],
+            "description": "敌人碰撞箱大小类别。枚举待拿到游戏本体后按实际 collisionRadius/Entity.Size 确定；当前保留字符串占位，模型暂输出 null。"
+          }
+        }
+      }
+    },
+    "obstacles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "x", "y"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "rock",
+              "rock_tinted",
+              "rock_super_special",
+              "rock_bomb",
+              "rock_spiked",
+              "rock_fools_gold",
+              "rock_urn",
+              "rock_mushroom",
+              "rock_skull",
+              "rock_marked_skull",
+              "rock_polyp",
+              "rock_bucket",
+              "metal_block",
+              "key_block",
+              "pillar",
+              "poop",
+              "poop_corny",
+              "poop_red",
+              "poop_golden",
+              "poop_rainbow",
+              "poop_black",
+              "poop_white",
+              "poop_giant",
+              "poop_charming",
+              "fire_place",
+              "fire_place_red",
+              "fire_place_blue",
+              "fire_place_purple",
+              "fire_place_white",
+              "tnt",
+              "tnt_movable",
+              "spikes",
+              "spikes_retractable",
+              "cobweb",
+              "pressure_plate",
+              "kill_plate",
+              "rail_plate",
+              "event_plate",
+              "reward_plate",
+              "dirt_patch",
+              "teleporter",
+              "rail",
+              "pit",
+              "trapdoor",
+              "crawlspace_hatch",
+              "angel_statue",
+              "demon_statue",
+              "unknown"
+            ]
+          },
+          "x": { "$ref": "#/definitions/unit" },
+          "y": { "$ref": "#/definitions/unit" }
+        }
+      }
+    },
+    "pickups": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/pickup" }
+    },
+    "chests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "x", "y"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "chest",
+              "locked_chest",
+              "red_chest",
+              "bomb_chest",
+              "eternal_chest",
+              "spiked_chest",
+              "mimic_chest",
+              "old_chest",
+              "wooden_chest",
+              "mega_chest",
+              "haunted_chest",
+              "moms_chest"
+            ]
+          },
+          "x": { "$ref": "#/definitions/unit" },
+          "y": { "$ref": "#/definitions/unit" }
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shape", "doors"],
+      "properties": {
+        "shape": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "closet_wide",
+            "closet_tall",
+            "closet_tiny",
+            "tall",
+            "tall_tight",
+            "wide",
+            "wide_tight",
+            "large",
+            "L1",
+            "L2",
+            "L3",
+            "L4"
+          ]
+        },
+        "doors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y", "side", "type", "state"],
+            "properties": {
+              "x": { "$ref": "#/definitions/unit" },
+              "y": { "$ref": "#/definitions/unit" },
+              "side": {
+                "type": "string",
+                "enum": ["up", "down", "left", "right"]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "locked",
+                  "double_locked",
+                  "boarded",
+                  "treasure",
+                  "boss",
+                  "challenge",
+                  "boss_challenge",
+                  "curse",
+                  "sacrifice",
+                  "shop",
+                  "library",
+                  "vault",
+                  "dice",
+                  "planetarium",
+                  "devil",
+                  "angel",
+                  "secret",
+                  "red",
+                  "mirror",
+                  "strange",
+                  "moms_heart",
+                  "boss_rush",
+                  "mega_satan",
+                  "downpour_entrance",
+                  "mines_entrance",
+                  "mausoleum_entrance",
+                  "mineshaft",
+                  "blue_womb",
+                  "greed_exit",
+                  "unknown"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": ["open", "closed", "locked", "blocked", "unknown"]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
