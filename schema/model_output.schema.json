@@ -14,6 +14,7 @@
     "stats",
     "deal_chance",
     "enemies",
+    "bullets",
     "obstacles",
     "pickups",
     "chests",
@@ -343,6 +344,28 @@
           "hitbox_size": {
             "type": ["string", "null"],
             "description": "敌人碰撞箱大小类别。枚举待拿到游戏本体后按实际 collisionRadius/Entity.Size 确定；当前保留字符串占位，模型暂输出 null。"
+          }
+        }
+      }
+    },
+    "bullets": {
+      "type": "array",
+      "description": "游戏界面上所有子弹/弹幕（玩家与敌方均包含，不区分来源和形态）。坐标为相对整张画面的归一化坐标 [0,1]。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["x", "y", "x_min", "y_min", "x_max", "y_max", "pierce"],
+        "properties": {
+          "x": { "$ref": "#/definitions/unit", "description": "子弹可见范围中心点 x。" },
+          "y": { "$ref": "#/definitions/unit", "description": "子弹可见范围中心点 y。" },
+          "x_min": { "$ref": "#/definitions/unit", "description": "轴对齐包围盒左边界 x。" },
+          "y_min": { "$ref": "#/definitions/unit", "description": "轴对齐包围盒上边界 y。" },
+          "x_max": { "$ref": "#/definitions/unit", "description": "轴对齐包围盒右边界 x。" },
+          "y_max": { "$ref": "#/definitions/unit", "description": "轴对齐包围盒下边界 y。" },
+          "pierce": {
+            "type": "string",
+            "enum": ["none", "obstacles", "enemies", "both", "unknown"],
+            "description": "该子弹能否穿透障碍物和其他敌人：none 均不能；obstacles 仅障碍物；enemies 仅其他敌人；both 均可；unknown 无法判断。"
           }
         }
       }
