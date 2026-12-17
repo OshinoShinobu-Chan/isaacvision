@@ -13,6 +13,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import isaac_save  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 ENV = ROOT / "runs" / "env"
 INSTANCES = ROOT / "runs" / "instances"
@@ -23,8 +26,16 @@ XDOTOOL = ENV / "xdotool"
 XDO_LIB = ENV / "lib"
 GAME_TEMPLATE = ROOT / "runs" / "game"
 PREFIX_TEMPLATE = ENV / "prefix_template"
+SAVE_TEMPLATE_DIR = ROOT / "runs" / "templates" / "full_unlock"
+SAVE_SUBDIR = Path("drive_c/users/pzj/Documents/My Games/Binding of Isaac Repentance")
+SAVE_SLOTS = 3
 SCREEN = "854x480x24"
 WINDOW_NAME = "Binding of Isaac: Repentance"
+CAPTURE_OPTIONS = {
+    "EnableMods": "1",
+    "EnableDebugConsole": "1",
+    "SteamCloud": "0",
+}
 
 
 def inst_dir(name: str) -> Path:
@@ -36,6 +47,56 @@ def read_text(path: Path, default=""):
         return path.read_text().strip()
     except OSError:
         return default
+
+
+def patch_options_ini(path: Path, overrides: dict[str, str] | None = None) -> None:
+    """在 [Options] 中设置采集所需配置，保留其它已有键值。"""
+    overrides = overrides or CAPTURE_OPTIONS
+    lines = path.read_text().splitlines() if path.exists() else ["[Options]"]
+    section = None
+    seen = set()
+    out = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if section == "Options":
+                for key, value in overrides.items():
+                    if key not in seen:
+                        out.append(f"{key}={value}")
+                        seen.add(key)
+            section = stripped[1:-1]
+            out.append(line)
+            continue
+        if section == "Options" and "=" in line:
+            key = line.split("=", 1)[0].strip()
+            if key in overrides:
+                out.append(f"{key}={overrides[key]}")
+                seen.add(key)
+                continue
+        out.append(line)
+    if section == "Options":
+        for key, value in overrides.items():
+            if key not in seen:
+                out.append(f"{key}={value}")
+                seen.add(key)
+    path.write_text("\n".join(out) + "\n")
+
+
+def install_full_unlock(prefix: Path) -> None:
+    """把全解锁模板复制到实例独立前缀并启用控制台/mod。"""
+    save_dir = prefix / SAVE_SUBDIR
+    save_dir.mkdir(parents=True, exist_ok=True)
+    for slot in range(1, SAVE_SLOTS + 1):
+        name = f"rep_persistentgamedata{slot}.dat"
+        src = SAVE_TEMPLATE_DIR / name
+        if not src.exists():
+            sys.exit(f"缺少全解锁存档模板: {src}（先运行 scripts/isaac_save.py build-template）")
+        info = isaac_save.inspect_file(src)
+        if not isaac_save.is_full_unlock(info):
+            sys.exit(f"全解锁存档模板校验失败: {src}")
+        shutil.copyfile(src, save_dir / name)
+    patch_options_ini(save_dir / "options.ini")
+    print(f"installed full-unlock save template from {SAVE_TEMPLATE_DIR}")
 
 
 def display_in_use(d: int) -> bool:
@@ -107,6 +168,9 @@ def cmd_start(args):
     shutil.copytree(user_dir, user_copy, symlinks=True)
     shutil.rmtree(user_dir)
     user_copy.rename(user_dir)
+
+    # 1b) 写入全解锁存档模板，并为该实例开启控制台/mod
+    install_full_unlock(prefix)
 
     # 2) 硬链接克隆游戏目录，savedatapath.txt 由实例自己生成
     game = d / "game"

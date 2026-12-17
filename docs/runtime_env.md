@@ -11,9 +11,10 @@
 | `runs/env/wine/` | 便携 Wine 11.23 Staging（amd64-wow64，无需 32 位宿主库） |
 | `runs/env/xvfb/` | 独立提取的 Xvfb 1.20（从 Ubuntu focal 的 `xvfb` deb 中取出） |
 | `runs/env/xdotool`、`runs/env/lib/` | 用于向游戏窗口发送键盘输入的 xdotool |
-| `runs/env/prefix_template/` | 干净的 Wine 前缀模板（已配置 `options.ini`：全屏 854×480、Found HUD 开启、EnableMods=0、PauseOnFocusLost=0） |
+| `runs/env/prefix_template/` | 干净的 Wine 前缀模板（已配置 `options.ini`：全屏 854×480、Found HUD 开启、EnableMods=1、EnableDebugConsole=1、SteamCloud=0、PauseOnFocusLost=0） |
+| `runs/templates/full_unlock/` | v1.7.9b 全解锁存档模板（三个槽位 `rep_persistentgamedata{1,2,3}.dat` + `manifest.json`，已被 git 忽略） |
 | `runs/env/original_bins/` | 原始 `isaac-ng.exe` 与 `steam_api.dll` 的备份 |
-| `runs/instances/<name>/` | 运行实例（脚本创建）：独立 Wine 前缀 + 游戏目录 + Xvfb 日志 |
+| `runs/instances/<name>/` | 运行实例（脚本创建）：独立 Wine 前缀 + 游戏目录 + Xvfb 日志；自动复制全解锁模板 |
 | `runs/screenshots/` | 480p 截图输出 |
 
 Wine 前缀没有安装 mono；Steamless（.NET）解包时临时使用过 wine-mono，解包完成后已清理以保持运行环境轻量。
@@ -21,7 +22,7 @@ Wine 前缀没有安装 mono；Steamless（.NET）解包时临时使用过 wine-
 ## 使用方式（`scripts/isaac_instance.py`）
 
 ```bash
-# 启动一个实例（自动分配 X display，如 :100；默认创建全新存档）
+# 启动一个实例（自动分配 X display，如 :100；自动写入全解锁存档并启用控制台/mod）
 python3 scripts/isaac_instance.py start demo
 
 # 等待 15~20 秒过完片头/跳过片头后，用键盘导航到游戏内：
@@ -57,6 +58,23 @@ python3 scripts/isaac_instance.py stop demo
 6. `06_in_game_room_obstacles_enemies.png` — 含火堆、岩石、瓮、敌人等的房间
 7. `07_parallel_instance_a.png` — 并行实例 A（游戏内初始房间）
 8. `08_parallel_instance_b.png` — 并行实例 B（标题画面，同一时间运行）
+
+## 全解锁存档模板（步骤 0）
+
+- 模板来源：以社区全解锁 Repentance 存档（`Zamiell/isaac-save-installer` commit `3a3f073c443138cca3ae24344176d3d2f0b1b601` 的 `saves/Repentance/persistentgamedata.dat`）作为基线，用 `scripts/isaac_save.py` 按 v1.7.9b 存档布局离线强制写入全部成就/道具标志并重算校验和生成；三个槽位文件内容一致。
+- 生成结果：头部 `ISAACNGSAVE09R`，长度 17924 字节，CRC 校验通过；成就位 `637/637`、有效收集品位 `717/717` 全部为 1；sha256 为 `2f6610faf6542640b5ec442a634474acbdb8b7cfcc4e1d26946e4b1c195f7c0a`（`runs/templates/full_unlock/manifest.json` 有记录）。
+- 校验口径：存档级自动校验覆盖全部 637 项成就位（角色/卡牌/符文/药丸/挑战等由对应成就/秘密解锁）与 717 个有效收集品位；分类别的实机解锁状态将在步骤 1 的只读 observer mod 中进一步探测确认。
+- 常用命令（无需启动游戏）：
+
+```bash
+uv run python scripts/isaac_save.py inspect <save.dat>
+uv run python scripts/isaac_save.py verify --full <save.dat>
+uv run python scripts/isaac_save.py build-template \
+  --base <valid_repentance_save.dat> --out-dir runs/templates/full_unlock
+uv run python scripts/isaac_save.py verify-template --dir runs/templates/full_unlock
+```
+
+- `scripts/isaac_instance.py start <name>` 会在克隆独立 Wine 前缀后，自动把三个模板槽位复制到该实例的 `Documents/My Games/Binding of Isaac Repentance/`，并确保 `options.ini` 中 `EnableMods=1`、`EnableDebugConsole=1`、`SteamCloud=0`；模板文件每次复制为独立副本，不使用硬链接。
 
 ## 说明与限制
 
