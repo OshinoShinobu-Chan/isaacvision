@@ -5,6 +5,7 @@
 与 Wine 系统文件，因此单个实例的额外磁盘占用很小，适合并行运行多个游戏本体。
 """
 import argparse
+import getpass
 import os
 import shutil
 import signal
@@ -27,7 +28,9 @@ XDO_LIB = ENV / "lib"
 GAME_TEMPLATE = ROOT / "runs" / "game"
 PREFIX_TEMPLATE = ENV / "prefix_template"
 SAVE_TEMPLATE_DIR = ROOT / "runs" / "templates" / "full_unlock"
-SAVE_SUBDIR = Path("drive_c/users/pzj/Documents/My Games/Binding of Isaac Repentance")
+# Wine creates/uses the Windows user directory named after the current Unix user.
+WINE_USER = os.environ.get("ISAACVISION_WINE_USER") or getpass.getuser()
+SAVE_SUBDIR = Path("drive_c/users") / WINE_USER / "Documents/My Games/Binding of Isaac Repentance"
 SAVE_SLOTS = 3
 SCREEN = "854x480x24"
 WINDOW_NAME = "Binding of Isaac: Repentance"
@@ -163,11 +166,23 @@ def cmd_start(args):
     hardlink_clone(PREFIX_TEMPLATE, prefix)
     for f in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
         break_hardlink(prefix / f)
-    user_dir = prefix / "drive_c" / "users" / "pzj"
-    user_copy = prefix / "drive_c" / "users" / "pzj.new"
-    shutil.copytree(user_dir, user_copy, symlinks=True)
-    shutil.rmtree(user_dir)
-    user_copy.rename(user_dir)
+    users_dir = prefix / "drive_c" / "users"
+    user_dir = users_dir / WINE_USER
+    user_copy = users_dir / (WINE_USER + ".new")
+    if not user_dir.exists():
+        # The packaged prefix template was created under user "pzj"; seed the
+        # active Wine user's profile from it before detaching the directory.
+        seed_dir = users_dir / "pzj"
+        if seed_dir.exists():
+            shutil.copytree(seed_dir, user_copy, symlinks=True)
+        else:
+            user_copy.mkdir(parents=True)
+    else:
+        shutil.copytree(user_dir, user_copy, symlinks=True)
+    if user_copy.exists():
+        if user_dir.exists():
+            shutil.rmtree(user_dir)
+        user_copy.rename(user_dir)
 
     # 1b) 写入全解锁存档模板，并为该实例开启控制台/mod
     install_full_unlock(prefix)

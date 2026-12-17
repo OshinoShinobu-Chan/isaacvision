@@ -1,0 +1,15 @@
+{
+  "match_rule": "nearest_frame",
+  "session": 2347137145,
+  "export_seq": 4,
+  "frame": 91,
+  "time_ms": 2347161574,
+  "delta": 0,
+  "snapshot_file": "docs/examples/observer/observer_state_sample.json",
+  "screenshot": {
+    "path": "docs/examples/observer/observer_sample.png",
+    "sha256": "ba2a73dbe66ba8b4d1d234b6ceb367c28d50e64d08dddd3504a3e60290143649",
+    "width": 854,
+    "height": 480
+  }
+}

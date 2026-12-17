@@ -75,6 +75,8 @@ uv run python scripts/isaac_save.py verify-template --dir runs/templates/full_un
 ```
 
 - `scripts/isaac_instance.py start <name>` 会在克隆独立 Wine 前缀后，自动把三个模板槽位复制到该实例的 `Documents/My Games/Binding of Isaac Repentance/`，并确保 `options.ini` 中 `EnableMods=1`、`EnableDebugConsole=1`、`SteamCloud=0`；模板文件每次复制为独立副本，不使用硬链接。
+- Wine 的用户目录按当前 Unix 用户名创建（例如容器内以 `root` 运行时为 `drive_c/users/root/`，而不是打包模板中的 `pzj/`）；`isaac_instance.py` 会用模板中 `pzj` 的目录初始化当前 Wine 用户配置，并把全解锁模板写入实际使用的用户目录。可用 `ISAACVISION_WINE_USER` 覆盖。
+- 只读状态导出 observer mod 见 `docs/observer_export.md`；可用 `uv run python -m dataset.observer install --mods-dir runs/game/mods` 安装到运行时游戏模板。
 
 ## 说明与限制
 
