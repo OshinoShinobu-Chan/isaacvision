@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://isaacvision.local/schema/model_output.schema.json",
   "title": "IsaacVision Model Output",
-  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.4）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。本版基于 v1.7.9b 反编译机制并新增地面水迹（creeps）输出。",
+  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.6）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。本版基于 v1.7.9b 反编译机制，包含敌人碰撞箱矩形、敌人魅惑状态、角色跟班位置（familiars）与仅输出范围的水迹（creeps）。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,6 +14,7 @@
     "stats",
     "deal_chance",
     "enemies",
+    "familiars",
     "bullets",
     "obstacles",
     "creeps",
@@ -285,7 +286,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.4"
+      "const": "0.6"
     },
     "game_state": {
       "type": "string",
@@ -399,17 +400,43 @@
     },
     "enemies": {
       "type": "array",
+      "description": "敌人列表。每项包含可见实体中心点与归一化轴对齐碰撞箱矩形 hitbox；无敌人时输出 []。",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["x", "y", "hitbox_size"],
+        "required": ["x", "y", "hitbox", "charmed"],
         "properties": {
-          "x": { "$ref": "#/definitions/unit" },
-          "y": { "$ref": "#/definitions/unit" },
-          "hitbox_size": {
-            "type": ["string", "null"],
-            "description": "敌人碰撞箱大小类别。枚举待拿到游戏本体后按实际 collisionRadius/Entity.Size 确定；当前保留字符串占位，模型暂输出 null。"
+          "x": { "$ref": "#/definitions/unit", "description": "敌人可见实体中心点归一化 x。" },
+          "y": { "$ref": "#/definitions/unit", "description": "敌人可见实体中心点归一化 y。" },
+          "charmed": {
+            "type": "boolean",
+            "description": "敌人是否处于被魅惑（Charmed）状态；true=被魅惑，false=未被魅惑。被魅惑的敌人不会造成伤害。"
+          },
+          "hitbox": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x_min", "y_min", "x_max", "y_max"],
+            "description": "敌人碰撞箱归一化轴对齐矩形（相对整张输入画面 [0,1]）。",
+            "properties": {
+              "x_min": { "$ref": "#/definitions/unit", "description": "碰撞箱左边界归一化 x。" },
+              "y_min": { "$ref": "#/definitions/unit", "description": "碰撞箱上边界归一化 y。" },
+              "x_max": { "$ref": "#/definitions/unit", "description": "碰撞箱右边界归一化 x。" },
+              "y_max": { "$ref": "#/definitions/unit", "description": "碰撞箱下边界归一化 y。" }
+            }
           }
+        }
+      }
+    },
+    "familiars": {
+      "type": "array",
+      "description": "当前画面中可见的角色跟班位置列表（引擎 EntityFamiliar，EntityType.ENTITY_FAMILIAR=3；包含普通跟随、延迟跟班、环绕物、Wisp/Dip 等所有跟班实体）。仅输出位置，不输出身份、类型、槽位等其它字段；无跟班时输出 []。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["x", "y"],
+        "properties": {
+          "x": { "$ref": "#/definitions/unit", "description": "跟班可见实体中心点归一化 x。" },
+          "y": { "$ref": "#/definitions/unit", "description": "跟班可见实体中心点归一化 y。" }
         }
       }
     },
@@ -509,30 +536,12 @@
     },
     "creeps": {
       "type": "array",
-      "description": "当前画面中地面上的各种水迹（Creep，引擎 EntityType.ENTITY_EFFECT=1000 的视觉效果实体）。每片视觉上连续的同类水迹输出一条，坐标为可见范围的归一化中心点与轴对齐包围盒；无 水迹时输出 []。",
+      "description": "当前画面中地面上的各种水迹（Creep，引擎 EntityType.ENTITY_EFFECT=1000 的视觉效果实体）。不区分颜色/类型/来源，每片视觉上连续的水迹输出一条，坐标为可见范围的归一化中心点与轴对齐包围盒；无 水迹时输出 []。",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["type", "x", "y", "x_min", "y_min", "x_max", "y_max"],
+        "required": ["x", "y", "x_min", "y_min", "x_max", "y_max"],
         "properties": {
-          "type": {
-            "type": "string",
-            "description": "水迹视觉/机制类别：red 红、green 绿、yellow 黄、black 黑、white 白、blue 蓝、dark_blue 深蓝、grey 灰、orange 橙、brown 棕、static 静电；无法判断为 unknown。",
-            "enum": [
-              "red",
-              "green",
-              "yellow",
-              "black",
-              "white",
-              "blue",
-              "dark_blue",
-              "grey",
-              "orange",
-              "brown",
-              "static",
-              "unknown"
-            ]
-          },
           "x": { "$ref": "#/definitions/unit", "description": "该片水迹可见范围中心点 x。" },
           "y": { "$ref": "#/definitions/unit", "description": "该片水迹可见范围中心点 y。" },
           "x_min": { "$ref": "#/definitions/unit", "description": "可见范围包围盒左边界 x。" },

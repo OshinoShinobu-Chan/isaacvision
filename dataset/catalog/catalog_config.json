@@ -1,0 +1,241 @@
+{
+  "group_by_g": {
+    "60": "hard_identity",
+    "40": "default",
+    "24": "simple_low_variance"
+  },
+  "variations": {
+    "pedestal_item": [
+      "character", "floor_stage", "room_template", "position_in_room",
+      "hud_layout", "complexity", "background_decor"
+    ],
+    "active_item_hud": [
+      "character", "floor_stage", "room_template", "hud_layout",
+      "charge_state", "selected_state", "complexity"
+    ],
+    "held_item": [
+      "character", "floor_stage", "room_template", "slot_index",
+      "hud_layout", "complexity"
+    ],
+    "ground_pickup": [
+      "character", "floor_stage", "room_template", "position_in_room",
+      "hud_layout", "complexity", "background_decor"
+    ],
+    "world_entity": [
+      "character", "floor_stage", "room_template", "position_in_room",
+      "lighting_theme", "complexity"
+    ],
+    "room": [
+      "character", "floor_stage", "room_template", "lighting_theme",
+      "hud_layout", "complexity"
+    ],
+    "screen": [
+      "character", "floor_stage", "hud_layout", "complexity"
+    ]
+  },
+  "identity_preconditions": {
+    "pedestal_item": [
+      "full_unlock_template", "collectible_unlocked", "target_visible",
+      "pedestal_item_visible"
+    ],
+    "active_item_hud": [
+      "full_unlock_template", "collectible_unlocked", "target_visible",
+      "active_item_in_hud_slot"
+    ],
+    "held_item": [
+      "full_unlock_template", "item_unlocked", "held_item_in_hud_slot",
+      "target_visible"
+    ],
+    "ground_pickup": [
+      "full_unlock_template", "item_unlocked", "ground_pickup_visible",
+      "target_visible"
+    ]
+  },
+  "room_shape_meta": {
+    "normal": {"engine_enum": "ROOMSHAPE_1x1", "engine_value": 1, "dimensions": "13x7"},
+    "closet_wide": {"engine_enum": "ROOMSHAPE_IH", "engine_value": 2, "dimensions": "13x3"},
+    "closet_tall": {"engine_enum": "ROOMSHAPE_IV", "engine_value": 3, "dimensions": "5x7"},
+    "tall": {"engine_enum": "ROOMSHAPE_1x2", "engine_value": 4, "dimensions": "13x14"},
+    "tall_tight": {"engine_enum": "ROOMSHAPE_IIV", "engine_value": 5, "dimensions": "5x14"},
+    "wide": {"engine_enum": "ROOMSHAPE_2x1", "engine_value": 6, "dimensions": "26x7"},
+    "wide_tight": {"engine_enum": "ROOMSHAPE_IIH", "engine_value": 7, "dimensions": "26x3"},
+    "large": {"engine_enum": "ROOMSHAPE_2x2", "engine_value": 8, "dimensions": "26x14"},
+    "L1": {"engine_enum": "ROOMSHAPE_LTL", "engine_value": 9, "dimensions": "26x14-13x7"},
+    "L2": {"engine_enum": "ROOMSHAPE_LTR", "engine_value": 10, "dimensions": "26x14-13x7"},
+    "L3": {"engine_enum": "ROOMSHAPE_LBL", "engine_value": 11, "dimensions": "26x14-13x7"},
+    "L4": {"engine_enum": "ROOMSHAPE_LBR", "engine_value": 12, "dimensions": "26x14-13x7"},
+    "closet_tiny": {"engine_enum": null, "engine_value": null, "dimensions": "7x3 special_layout"}
+  },
+  "enemy_prototypes": [
+    {"name": "body_normal", "entity_id": 10, "variant": 1, "description": "normal 地面敌人体型原型"},
+    {"name": "body_large", "entity_id": 213, "variant": 0, "description": "large 大体型敌人原型"},
+    {"name": "flying", "entity_id": 13, "variant": 0, "description": "flying 飞行敌人原型"},
+    {"name": "champion_small", "entity_id": 10, "variant": 1, "description": "small champion 小体型精英（视觉与碰撞箱缩小 50%）"},
+    {"name": "champion_large", "entity_id": 10, "variant": 1, "description": "large champion 大体型精英（仅视觉放大 50%，碰撞箱不变）"},
+    {"name": "boss_single", "entity_id": 20, "variant": 0, "description": "boss 单部件 Boss"},
+    {"name": "multi_part", "entity_id": 19, "variant": 0, "description": "multi_part 多部件/分节 Boss"}
+  ],
+  "enemy_states": [
+    {
+      "name": "uncharmed",
+      "charmed": false,
+      "preconditions": ["spawn_enemy_context"],
+      "constraints": ["enemy_charmed_flag_rule", "enemy_hitbox_rect_rule"],
+      "description": "未被魅惑的普通敌人（charmed=false）"
+    },
+    {
+      "name": "charmed",
+      "charmed": true,
+      "preconditions": ["spawn_enemy_with_charm_state"],
+      "constraints": ["enemy_charmed_flag_rule", "enemy_hitbox_rect_rule"],
+      "description": "被魅惑的敌人（charmed=true，不会造成伤害）"
+    }
+  ],
+  "bullet_geometries": [
+    {"name": "tear", "entity_enum": "ENTITY_TEAR", "description": "玩家/敌方眼泪类子弹"},
+    {"name": "laser_beam", "entity_enum": "ENTITY_LASER", "description": "激光/光束（含持续型）"},
+    {"name": "knife", "entity_enum": "ENTITY_KNIFE", "description": "刀类弹幕"},
+    {"name": "enemy_projectile", "entity_enum": "ENTITY_PROJECTILE", "description": "敌方血弹/普通弹幕"}
+  ],
+  "familiar_case_defaults": {
+    "category": "familiar_type",
+    "G": 40,
+    "display_context": "world_entity",
+    "variations": "world_entity",
+    "preconditions": ["full_unlock_template", "spawn_specific_entity_familiar"],
+    "constraints": ["familiar_position_only", "familiar_type_generation_only"],
+    "entity_type_enum": "ENTITY_FAMILIAR",
+    "description": "生成数据时枚举的具体角色跟班类型；模型输出只给位置，不区分跟班类型"
+  },
+  "health_states": [
+    {
+      "name": "visible",
+      "target": {"visible": true, "hearts": "array", "eternal_heart": "bool", "gold_heart": "bool"},
+      "constraints": ["health_visible_consistent"]
+    },
+    {
+      "name": "hidden",
+      "target": {"visible": false, "hearts": null, "eternal_heart": null, "gold_heart": null},
+      "constraints": ["health_hidden_null_fields"]
+    },
+    {
+      "name": "eternal_heart",
+      "target": {"visible": true, "eternal_heart": true},
+      "constraints": ["health_visible_consistent"]
+    },
+    {
+      "name": "gold_heart",
+      "target": {"visible": true, "gold_heart": true},
+      "constraints": ["health_visible_consistent"]
+    }
+  ],
+  "active_slot_cases": [
+    {"case_name": "primary_selected", "slot": "primary", "selected": true, "description": "primary active slot selected"},
+    {"case_name": "secondary_selected", "slot": "secondary", "selected": true, "description": "secondary selected with Schoolbag"},
+    {"case_name": "secondary_unselected", "slot": "secondary", "selected": false, "description": "secondary visible but not selected"},
+    {"case_name": "pocket", "slot": "pocket", "selected": false, "description": "tainted character pocket active slot"},
+    {"case_name": "pocket_single_use", "slot": "pocket_single_use", "selected": false, "description": "Dice Bag single-use pocket slot"}
+  ],
+  "hud_states": [
+    {
+      "name": "golden_key",
+      "field": "resources.golden_key",
+      "expected": true,
+      "description": "HUD 钥匙图标金色",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "golden_bomb",
+      "field": "resources.golden_bomb",
+      "expected": true,
+      "description": "HUD 炸弹图标金色",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "giga_bombs",
+      "field": "resources.giga_bombs",
+      "expected": ">0",
+      "description": "持有 Giga Bomb 数量",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "soul_charges",
+      "field": "resources.soul_charges",
+      "expected": ">0",
+      "description": "Bethany 灵魂充能数",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "blood_charges",
+      "field": "resources.blood_charges",
+      "expected": ">0",
+      "description": "Tainted Bethany 血充能数",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "poop_count",
+      "field": "resources.poop_count",
+      "expected": ">0",
+      "description": "Tainted??? HUD 便便计数",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "found_hud_visible",
+      "field": "stats/deal_chance",
+      "expected": "object",
+      "description": "Found HUD 可见",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "found_hud_hidden_stats_null",
+      "field": "stats/deal_chance",
+      "expected": null,
+      "description": "Found HUD 隐藏，二者为 null",
+      "constraints": ["hud_found_null_rules"]
+    },
+    {
+      "name": "deal_chance_duality",
+      "field": "deal_chance.duality",
+      "expected": true,
+      "description": "Duality 状态，devil/angel 为 null",
+      "constraints": ["hud_found_null_rules", "deal_chance_duality_rule"]
+    }
+  ],
+  "pending_items": [
+    {
+      "pending_id": "door_mapping_table",
+      "scope": "room.doors[].type/state",
+      "reason": "门类型/状态映射表需在数据生成阶段用实机截图与状态进一步校准。",
+      "related_case_categories": ["door_type", "door_state"],
+      "reference": "docs/model_output.md#四待游戏本体确认的点"
+    },
+    {
+      "pending_id": "obstacle_mapping_table",
+      "scope": "obstacles[].type",
+      "reason": "障碍物视觉分类与引擎 Type/Variant/SubType 的完整映射需实机画面进一步校准。",
+      "related_case_categories": ["obstacle_type"],
+      "reference": "docs/model_output.md#四待游戏本体确认的点"
+    },
+    {
+      "pending_id": "big_chest_and_special_hud_visuals",
+      "scope": "chests[].type=big_chest; resources.giga_bombs/poop_count",
+      "reason": "big_chest、giga_bombs、poop_count 的 HUD/场景外观口径需实机确认。",
+      "related_case_categories": ["chest_type", "hud_state"],
+      "reference": "docs/model_output.md#四待游戏本体确认的点"
+    },
+    {
+      "pending_id": "duality_symbol_shape",
+      "scope": "deal_chance.duality",
+      "reason": "Duality 概率符号形态需在数据采集时进一步校准。",
+      "related_case_categories": ["hud_state"],
+      "reference": "docs/model_output.md#四待游戏本体确认的点"
+    },
+    {
+      "pending_id": "hidden_pocket_active_item",
+      "scope": "items.xml hidden id=715 referenced by Tainted??? players.xml pocketActive",
+      "reason": "Tainted??? 的 pocketActive 引用 hidden 收藏品 715；是否实际显示在 HUD 及是否需单列身份 case 需实机确认。",
+      "related_case_categories": ["identity_active_item"],
+      "reference": "resources-dlc3/players.xml;resources-dlc3/items.xml"
+    }
+  ]
+}

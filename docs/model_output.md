@@ -1,6 +1,6 @@
 # 模型输出结构（Model Output）
 
-- 版本：`schema_version = 0.4`
+- 版本：`schema_version = 0.6`
 - 对应 JSON Schema：`schema/model_output.schema.json`
 - 目标游戏版本：《以撒的结合：忏悔》v1.7.9b（The Binding of Isaac: Repentance）
 - 用途：视觉模型根据游戏画面输出的结构化局面信息，供后端决策模型推理使用。
@@ -9,7 +9,7 @@
 ## 一、公共约定
 
 - **坐标系**：所有 `x`、`y` 都是 `[0, 1]` 的浮点数，相对**整张输入画面**，左上角为原点，`x` 向右、`y` 向下，与分辨率无关。
-- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕与地面水迹 `creeps` 同时给出可见范围中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）。
+- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕与地面水迹 `creeps` 给出可见范围中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）；敌人给出中心点 `x`/`y` 和归一化碰撞箱矩形 `hitbox`（包含 `x_min`/`y_min`/`x_max`/`y_max`，轴对齐矩形）。
 - **缺省值**：
   - 识别不到的标量/子类型填 `null`；
   - 无内容填 `[]`；
@@ -29,7 +29,7 @@
 
 ```json
 {
-  "schema_version": "0.4",
+  "schema_version": "0.6",
   "game_state": "in_game",
 
   "active_items": [
@@ -61,7 +61,11 @@
   "deal_chance": {"devil": 33.8, "angel": 0.0, "duality": false},
 
   "enemies": [
-    {"x": 0.52, "y": 0.41, "hitbox_size": null}
+    {"x": 0.52, "y": 0.41, "hitbox": {"x_min": 0.50, "y_min": 0.38, "x_max": 0.54, "y_max": 0.44}, "charmed": false}
+  ],
+
+  "familiars": [
+    {"x": 0.45, "y": 0.55}
   ],
 
   "bullets": [
@@ -74,7 +78,7 @@
   ],
 
   "creeps": [
-    {"type": "red", "x": 0.32, "y": 0.55, "x_min": 0.26, "y_min": 0.50, "x_max": 0.38, "y_max": 0.60}
+    {"x": 0.32, "y": 0.55, "x_min": 0.26, "y_min": 0.50, "x_max": 0.38, "y_max": 0.60}
   ],
 
   "pickups": [
@@ -213,15 +217,36 @@ Found HUD 不显示时整体为 `null`。
 |---|---|---|
 | `x` | float | 敌人中心点归一化 x |
 | `y` | float | 敌人中心点归一化 y |
-| `hitbox_size` | string \| null | **枚举待游戏本体确认**，目前字段先保留为字符串占位（模型暂输出 `null`） |
+| `hitbox` | object | 敌人碰撞箱归一化轴对齐矩形 |
+| `charmed` | bool | 敌人是否处于被魅惑（Charmed）状态；`true` = 被魅惑，`false` = 未被魅惑 |
 
-Wiki 搜索结果：
-- 灰机 wiki 和英文 wiki 都**没有**敌人碰撞箱离散分类表。
-- wiki「Champions」：小体型精英（Small）视觉和碰撞箱都缩小 50%；大体型精英（Large）只是视觉放大 50%，碰撞箱不变。
-- mod 文档（entities2.xml 字段说明）：`collisionRadius` 决定 `Entity.Size`，并可用 `collisionRadiusXMulti/YMulti` 做椭圆碰撞箱；没有给出固定分类枚举。
-- 分类枚举等拿到游戏本体（反编译/数据）后按实际 `collisionRadius`/`Size` 分布再定。
+`hitbox` 对象字段：
 
-### 8. `bullets` 子弹 / 弹幕
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `x_min` | float | 碰撞箱左边界归一化 x |
+| `y_min` | float | 碰撞箱上边界归一化 y |
+| `x_max` | float | 碰撞箱右边界归一化 x |
+| `y_max` | float | 碰撞箱下边界归一化 y |
+
+- 坐标均为相对整张输入画面的 `[0, 1]` 归一化坐标，轴对齐矩形 `x_min ≤ x ≤ x_max`、`y_min ≤ y ≤ y_max`；中心点 `x`/`y` 与碰撞箱中心一致。
+- 碰撞箱矩形由实际碰撞范围给出（非固定大小档位枚举）；小体型精英（Small）视觉和碰撞箱都缩小 50%；大体型精英（Large）只是视觉放大 50%，碰撞箱不变。
+- 被魅惑的敌人不会造成伤害，但仍属于 `enemies` 数组，正常输出位置、碰撞箱和 `charmed=true`。
+- 无敌人时输出 `[]`。
+
+### 8. `familiars` 角色跟班
+
+数组，每项 `{"x": float, "y": float}`，表示当前画面中可见的角色跟班位置（引擎 `EntityFamiliar`，`EntityType.ENTITY_FAMILIAR = 3`）。包含普通跟随跟班、延迟跟班、环绕物、Wisp、Dip 等所有 `EntityFamiliar` 实体；不包含敌人/被魅惑敌人/NPC 和特效。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `x` | float | 跟班可见实体中心点归一化 x |
+| `y` | float | 跟班可见实体中心点归一化 y |
+
+- 坐标均为相对整张输入画面的 `[0, 1]` 归一化坐标。
+- **只识别跟班位置，不识别类型、身份、槽位、半径等其它内容**；画面中无跟班时输出 `[]`。
+
+### 9. `bullets` 子弹 / 弹幕
 
 数组，包含当前游戏界面上**所有子弹和弹幕**（玩家与敌方均包含，不区分来源和形态、不设类别字段），每项：
 
@@ -251,7 +276,7 @@ Wiki 搜索结果：
 
 说明：`obstacles`（障碍物穿透）与 `enemies`（敌人穿透）对应玩家眼泪标志 `TearFlags.TEAR_SPECTRAL` 与 `TearFlags.TEAR_PIERCING`；敌方子弹、激光、刀等非玩家眼泪类弹幕不套用这两个标志时 `pierce` 填 `unknown`。
 
-### 9. `obstacles` 障碍物（实体障碍 + 地形）
+### 10. `obstacles` 障碍物（实体障碍 + 地形）
 
 数组，每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`（中心坐标）。`type_change` 由主视觉模型判断；`type` 在主视觉模型输出时为 `null`，`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
 
@@ -315,9 +340,9 @@ Wiki 搜索结果：
 
 依据：灰机 wiki「障碍物」列出的主要类别（石头、大便、火堆、蛛网、炸药桶、地刺、方块、按钮、碎土块、铁轨、传送点，以及活板门/暗门、恶魔/天使雕像、沟壑等）；wiki.gg 的 Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter 各页面。
 
-### 10. 掉落物 `pickups`、收藏品 `pedestal_items`、持有物品 `held_items` 与宝箱 `chests`
+### 11. 掉落物 `pickups`、收藏品 `pedestal_items`、持有物品 `held_items` 与宝箱 `chests`
 
-#### 10.1 `pickups`（非宝箱拾取物）
+#### 11.1 `pickups`（非宝箱拾取物）
 
 每项：`{"category": 大类, "subtype": 子类型或 null, "detail": 具体名称/编号或 null, "detail_change": 变化状态或 null, "x": float, "y": float}`。
 
@@ -343,7 +368,7 @@ Wiki 搜索结果：
 - 四类物品具体种类繁多、480p 下图标小且相似；主模型只需定位并判断是否出现/变化。掉落物被拾取后从数组移除，上层清理对应缓存。
 - 引擎枚举映射：`heart` = `HeartSubType` 12 项；`coin` = `CoinSubType` 7 项；`key` = `KeySubType` 4 项（`key_ring` 对应 `KEY_DOUBLEPACK`）；`battery` = `BatterySubType` 4 项（`lil_battery` 对应 `BATTERY_NORMAL`）；`bag` = `SackSubType` 2 项（`grab_bag` 对应 `SACK_NORMAL`）；`bomb` 的 7 个常规子类型对应 `BombSubType` 1~7，`throwable_bomb` 实际为独立 `PickupVariant.PICKUP_THROWABLEBOMB=41`；`poop` 为 `PickupVariant.PICKUP_POOP=42`。
 
-#### 10.2 `chests`
+#### 11.2 `chests`
 
 每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`。`type_change` 由主视觉模型输出；`type` 在主视觉模型输出时为 `null`，变化时由专门识别模型回填，未变化时由上层缓存回填。仅输出当前可见的**未打开**宝箱；引擎 `ChestSubType` 的 `OPENED=0` / `CLOSED=1` 状态不进入本数组（已打开箱子不输出）。wiki「Chests」列出的箱子类型：
 
@@ -365,7 +390,7 @@ Wiki 搜索结果：
 
 > 注：wiki 页面正文说“十一种箱子”，但页面实际列出以上 12 个标题（含 `Mom's Chest`），这里按页面标题保留并额外补入引擎 `PICKUP_BIGCHEST=340`。
 
-#### 10.3 `pedestal_items`（底座/地面收藏品道具）
+#### 11.3 `pedestal_items`（底座/地面收藏品道具）
 
 数组，每项 `{"x": float, "y": float, "item_change": 变化状态, "item_id": int|null}`。表示场景中可见的、尚未拾取的收藏品道具展示（引擎 `PickupVariant.PICKUP_COLLECTIBLE=100`，含底座道具、商店/恶魔/天使交易展示等），与普通掉落物 `pickups` 区分。
 
@@ -373,7 +398,7 @@ Wiki 搜索结果：
 - `item_id`：道具编号（Collectible ID）。主视觉模型置 `null`；`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
 - 道具被拾取/消失后从数组移除，由上层清理缓存。
 
-#### 10.4 `held_items`（角色持有的饰品/卡牌/药丸/符文）
+#### 11.4 `held_items`（角色持有的饰品/卡牌/药丸/符文）
 
 数组，每项 `{"category": 类别, "slot": int, "detail_change": 变化状态, "detail": string|null}`。表示 HUD 上角色当前持有的饰品、卡牌、符文/魂石、药丸（区别于 `pickups` 中的地面掉落物，也区别于 `active_items` 的口袋主动道具）。
 
@@ -383,7 +408,7 @@ Wiki 搜索结果：
 - `detail`：具体身份。`card`/`rune` 记录 `Card` 枚举 ID 或名称；`pill` 记录 `PillColor`（颜色外观）编号/描述或已鉴定名称（引擎效果为 `PillEffect`，外观识别通常只能先拿 `PillColor`）；`trinket` 记录 `TrinketType` 枚举 ID 或名称。主视觉模型置 `null`；变化时由专门识别模型回填，未变化时由上层缓存回填。
 - 被使用/丢弃后从数组移除；同一类别有多件时由 `slot` 区分。
 
-### 11. `room` 当前房间
+### 12. `room` 当前房间
 
 ```json
 "room": {
@@ -394,7 +419,7 @@ Wiki 搜索结果：
 }
 ```
 
-#### 11.1 `shape` 房间形状
+#### 12.1 `shape` 房间形状
 
 灰机 wiki「房间」的「房间尺寸」表（Repentance）：
 
@@ -416,7 +441,7 @@ Wiki 搜索结果：
 
 > 注：引擎 `RoomShape` 只有 12 个值（上表前 12 行）；`closet_tiny` 是特殊布局的视觉分类，不是独立 `RoomShape` 枚举。灰机 wiki 房间页正文另写的“普通大小 15 格长×9 格宽”与表格 13×7 口径不一致（可能一个含墙体一个不含）。
 
-#### 11.2 `doors[]`
+#### 12.2 `doors[]`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -471,39 +496,18 @@ Wiki 搜索结果：
 
 > 说明：表中引擎房间类型/贴图名为反编译与游戏资源核对结果；最终渲染仍可能受楼层主题、事件状态和叠加贴图影响，数据标注阶段需按实际游戏状态做映射。
 
-### 12. `creeps` 地面水迹（Creep）
+### 13. `creeps` 地面水迹（Creep）
 
-数组，每项 `{"type": 枚举, "x": float, "y": float, "x_min": float, "y_min": float, "x_max": float, "y_max": float}`。表示当前画面中地面上的各种水迹/液体水迹（Creep）。每片视觉上连续的同类水迹输出一条，`x`/`y` 为其可见范围中心点，`x_min`/`y_min`/`x_max`/`y_max` 为其可见范围轴对齐包围盒（相对整张画面归一化 `[0,1]`）；无 水迹时输出 `[]`。水迹为动态地面效果，不参与 `*_change` 身份变化检测，由主视觉模型每帧直接输出。
+数组，每项 `{"x": float, "y": float, "x_min": float, "y_min": float, "x_max": float, "y_max": float}`。表示当前画面中地面上的各种水迹/液体水迹（Creep）。不区分颜色、类型或来源，每片视觉上连续的水迹输出一条，`x`/`y` 为其可见范围中心点，`x_min`/`y_min`/`x_max`/`y_max` 为其可见范围轴对齐包围盒（相对整张画面归一化 `[0,1]`）；无 水迹时输出 `[]`。水迹为动态地面效果，不参与 `*_change` 身份变化检测，由主视觉模型每帧直接输出。
 
-**`creeps[].type` 枚举：**
-
-| 枚举值 | 中文名 | 画面/机制说明（wiki 水迹） |
-|---|---|---|
-| `red` | 红色水迹 | 红色血液类水迹，最常见；伤害类水迹 |
-| `green` | 绿色水迹 | 绿色酸液/胆汁/毒液类水迹 |
-| `yellow` | 黄色水迹 | 黄色尿液/柠檬类水迹 |
-| `black` | 黑色水迹 | 黑色焦油/沥青类水迹，减速类 |
-| `white` | 白色水迹 | 白色蜘蛛液/乳白类水迹（含 Milk! 的牛奶水迹），减速类 |
-| `blue` | 蓝色水迹 | 蓝色水/眼泪类水迹（圣水、水瓶座、抑郁等） |
-| `dark_blue` | 深蓝色水迹 | 深蓝色打滑水迹（Hush 光束攻击） |
-| `grey` | 灰色水迹 | 灰色伤害类水迹（The Cage） |
-| `orange` | 橙色水迹 | 橙色减速类水迹（Mama Gurdy） |
-| `brown` | 棕色水迹 | 棕色稀大便/棕色液体，打滑类（Dangle、Brownie、Turdlet、Sisters Vis、IBS、Colostomia 等） |
-| `static` | 静电水迹 | 黑白静电/雪花噪点状水迹（Dogma 第一阶段），伤害类 |
-| `unknown` | 其他/未知 | 无法判断或未覆盖的水迹 |
-
-- 合并约定：同一类型且彼此相接/重叠的水迹视为一片；不同类型相邻时分别输出；被障碍物/角色等遮挡导致不连续时按可见部分输出或按实际视觉连续区域判断。
-- 当前不区分玩家/敌人来源（单帧静态视觉难以可靠区分，且同一颜色可能对应不同来源）；后端可按 `type` 查表并结合其他状态决策。
-- 引擎机制：水迹属于 `EntityType.ENTITY_EFFECT=1000` 特效实体，使用 `EffectVariant` 的不同变体/着色表现；游戏随附枚举中与水迹相关的 `EffectVariant` 包括：`CREEP_RED=22`、`CREEP_GREEN=23`、`CREEP_YELLOW=24`、`CREEP_WHITE=25`、`CREEP_BLACK=26`、`PLAYER_CREEP_LEMON_MISHAP=32`、`PLAYER_CREEP_HOLY_WATER=37`、`PLAYER_CREEP_WHITE=44`、`PLAYER_CREEP_BLACK=45`、`PLAYER_CREEP_RED=46`、`PLAYER_CREEP_GREEN=53`、`PLAYER_CREEP_HOLY_WATER_TRAIL=54`、`CREEP_BROWN=56`、`PLAYER_CREEP_LEMON_PARTY=78`、`PLAYER_CREEP_PUDDLE_MILK=90`、`PLAYER_CREEP_BLACK_POWDER=92`、`PENTAGRAM_BLACK_POWDER=93`、`CREEP_SLIPPERY_BROWN=94`、`CREEP_SLIPPERY_BROWN_GROWING=155`、`COLOSTOMIA_PUDDLE=168`、`CREEP_STATIC=169`、`CREEP_LIQUID_POOP=195`；反编译 `FUN_005ed040`（`EntityEffect.IsPlayerCreep`）判定为玩家水迹的变体为 32/37/44/45/46/53/54/78/90/92/93。深蓝/灰/橙等颜色可能由变体或颜色覆盖表现，数据标注阶段需按实际画面/引擎状态校准映射（`PLAYER_CREEP_YELLOW=204` 为 Repentance+ 变体，不在 v1.7.9b 范围）。
+- 合并约定：彼此相接/重叠的水迹按视觉连续区域视为一片；被障碍物/角色等遮挡导致不连续时按可见部分或实际视觉连续区域判断。
 
 ## 四、待游戏本体确认的点
 
-1. **敌人碰撞箱大小枚举**：`hitbox_size` 暂为字符串占位，模型暂输出 `null`；反编译中尚无现成离散分类枚举，后续需按实际 `collisionRadius`/`Entity.Size` 数据分布定档（同时确认小体型精英 50% 缩小等修正如何归类）。
-2. **门类型/状态映射表**：v0.3 已按反编译门渲染逻辑与贴图补齐 `arcade` / `house` / `hush` 等类型及 `chained` / `cracked` 状态；仍需在数据生成阶段建立 `(RoomType + 贴图/标志) -> schema type/state` 的完整校验表。
-3. **障碍物视觉分类与引擎变体映射表**：`obstacles[].type` 为跨 `GridEntityType` / `EntityType` / `EffectVariant` 的视觉语义分类，需维护 `(Type/Variant/SubType) -> schema type` 映射并校验覆盖。
-4. **`big_chest`、`giga_bombs` 与 `poop_count` 的画面口径**：引擎中均存在对应变体/计数（`PICKUP_BIGCHEST=340`、`GetNumGigaBombs`、Tainted??? 便便计数），需在实机/截图中确认其 HUD/场景外观与模型输出取值。
-5. **Duality 概率符号形态**：`duality=true` 时 `devil`/`angel` 统一约定为 `null`，符号外观细节可在数据采集时再校准。
-6. **水迹类型与引擎变体映射**：v0.4 已按 wiki「水迹」页面拆分 11 种视觉类型并列出相关 `EffectVariant`；深蓝/灰/橙等特殊颜色与 `EffectVariant`/着色对应关系需在数据采集阶段通过实机与只读状态导出器校准。
+1. **门类型/状态映射表**：v0.3 已按反编译门渲染逻辑与贴图补齐 `arcade` / `house` / `hush` 等类型及 `chained` / `cracked` 状态；仍需在数据生成阶段建立 `(RoomType + 贴图/标志) -> schema type/state` 的完整校验表。
+2. **障碍物视觉分类与引擎变体映射表**：`obstacles[].type` 为跨 `GridEntityType` / `EntityType` / `EffectVariant` 的视觉语义分类，需维护 `(Type/Variant/SubType) -> schema type` 映射并校验覆盖。
+3. **`big_chest`、`giga_bombs` 与 `poop_count` 的画面口径**：引擎中均存在对应变体/计数（`PICKUP_BIGCHEST=340`、`GetNumGigaBombs`、Tainted??? 便便计数），需在实机/截图中确认其 HUD/场景外观与模型输出取值。
+4. **Duality 概率符号形态**：`duality=true` 时 `devil`/`angel` 统一约定为 `null`，符号外观细节可在数据采集时再校准。
 
 ## 五、游戏机制信息来源
 

@@ -1,14 +1,14 @@
 {
   "match_rule": "nearest_frame",
-  "session": 2347137145,
-  "export_seq": 4,
-  "frame": 91,
-  "time_ms": 2347161574,
+  "session": 2368242607,
+  "export_seq": 3,
+  "frame": 61,
+  "time_ms": 2368265829,
   "delta": 0,
   "snapshot_file": "docs/examples/observer/observer_state_sample.json",
   "screenshot": {
     "path": "docs/examples/observer/observer_sample.png",
-    "sha256": "ba2a73dbe66ba8b4d1d234b6ceb367c28d50e64d08dddd3504a3e60290143649",
+    "sha256": "288e5937a55e56125ab222b155a76fd8693917fe999729dd4d1abe4a0e3ebe4c",
     "width": 854,
     "height": 480
   }

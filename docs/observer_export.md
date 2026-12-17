@@ -3,7 +3,7 @@
 本文件描述 `dataset/observer_mod/` 的只读运行时状态导出器、日志传输协议、JSON 结构，以及截图与状态帧的对齐接口。
 
 - 协议：`isaacvision.observer/1`
-- 目标模型输出：`schema_version = 0.4`（`schema/model_output.schema.json`）
+- 目标模型输出：`schema_version = 0.6`（`schema/model_output.schema.json`）
 - 状态导出 JSON Schema：`schema/observer_state.schema.json`
 - 实现：`dataset/observer_mod/main.lua`、`dataset/observer/`（CLI 与工具包：`transport.py`、`validation.py`、`align.py`、`replay.py`、`cli.py`）
 - 导出样例：`docs/examples/observer/observer_state_sample.json`、`docs/examples/observer/observer_alignment_sample.json`
@@ -56,7 +56,7 @@ uv run python -m dataset.observer collect \
 | 字段 | 说明 |
 |---|---|
 | `proto` | 固定 `"isaacvision.observer/1"` |
-| `mod_version` / `schema_target` | mod 版本 / 目标模型输出 schema `"0.4"` |
+| `mod_version` / `schema_target` | mod 版本 / 目标模型输出 schema `"0.6"` |
 | `session`, `export_seq`, `export_reason` | 会话 ID、快照序号、导出原因（`game_started` / `new_room` / `new_level` / `periodic`） |
 | `frame`, `isaac_frame`, `room_frame` | `Game():GetFrameCount()` / `Isaac.GetFrameCount()` / `Room:GetFrameCount()` |
 | `time_ms` | `Isaac.GetTime()` 毫秒时间戳（单调时钟，用于时间对齐） |
@@ -117,7 +117,7 @@ uv run python -m dataset.observer collect \
 
 - 身份/类型：`ptr_hash`、`index`、`type`、`variant`、`subtype`、`kind`、`spawner_type`、`spawner_variant`、`spawn_grid_index`；
 - 几何：`position` 投影、`velocity`、`size`、`size_multi`、`position_offset`、`sprite_offset`、`sprite_scale`、`sprite_rotation`、`flip_x`、`render_z_offset`、`depth_offset`；
-- 可见/状态：`visible`、`is_visible`、`dead`、`exists`、`is_enemy`、`is_active_enemy`、`is_boss`、`is_invincible`、`is_flying`、`has_full_health`、`hit_points`、`max_hit_points`、`collision_damage`、`entity_flags`、`grid_collision_class`、`entity_collision_class`、种子、颜色等；
+- 可见/状态：`visible`、`is_visible`、`dead`、`exists`、`is_enemy`、`is_active_enemy`、`is_charmed`、`is_friendly`、`is_boss`、`is_invincible`、`is_flying`、`has_full_health`、`hit_points`、`max_hit_points`、`collision_damage`、`entity_flags`、`grid_collision_class`、`entity_collision_class`、种子、颜色等；
 - `kind` 为原始分类提示（`pickup` / `tear` / `projectile` / `laser` / `knife` / `effect` / `enemy` / `npc` / `familiar` / `bomb` / `other`），用于快速索引；精确映射由标签阶段的类型/变体表决定。
 
 按类型附加子对象：
@@ -133,11 +133,12 @@ uv run python -m dataset.observer collect \
 | `effect`（EntityType=1000） | `effect`: `state`、`lifespan`、`timeout`、`min_radius`、`max_radius`、`rotation`、`scale`、`falling_speed`、`falling_acceleration`、`damage_source`、`is_following`、`parent_offset`、`is_player_creep`（`EntityEffect.IsPlayerCreep(variant)`） |
 
 因此：
-- 敌人 = `npc` 子对象 + 游戏/房间实体类型（后续标签阶段映射 `hitbox_size` 档位与过滤规则）；
+- 敌人 = `npc` 子对象 + 游戏/房间实体类型（后续标签阶段生成归一化碰撞箱矩形 `hitbox` 与过滤规则）；被魅惑敌人 = `is_charmed==true`（`EntityFlag.FLAG_CHARM=1<<8`，由 `HasEntityFlags` 导出），标签阶段输出 `charmed=true` 且仍属于 `enemies`；
 - 子弹/弹幕 = `tear` / `projectile` / `laser` / `knife` 原始实体字段；
 - 拾取物/宝箱/底座道具 = `pickup` 实体（`variant` + `subtype` 与 `pickup` 字段）；
 - 障碍物 = `grid_entities[]` 与实体（如 fireplace/movable TNT 等 `EntityType` 障碍物）；
-- 水迹 = `effect` 实体（`variant` 属于 `EffectVariant` 水迹集合）及 `is_player_creep` 提示。
+- 水迹 = `effect` 实体（`variant` 属于 `EffectVariant` 水迹集合）及 `is_player_creep` 提示；标签阶段不区分颜色，只输出范围包围盒。
+- 角色跟班 = `kind=="familiar"`（`Type=3`，`EntityFamiliar`）的可见实体；包含普通跟随、延迟跟班、环绕物、Wisp/Dip 等所有跟班，标签阶段只输出其位置 `x`/`y`。
 
 ## 3. 截图对齐接口
 

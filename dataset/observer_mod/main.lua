@@ -6,13 +6,13 @@
 -- Isaac.DebugString; dataset/observer/ (transport.py) extracts them from the game log.
 --
 -- Export protocol: docs/observer_export.md
--- Target model schema: schema_version 0.4
+-- Target model schema: schema_version 0.6
 
 local mod = RegisterMod("IsaacVision Observer", 1)
 
 local PROTO = "isaacvision.observer/1"
 local MOD_VERSION = "0.1.0"
-local SCHEMA_TARGET = "0.4"
+local SCHEMA_TARGET = "0.6"
 
 local SESSION_ID = 0
 pcall(function() SESSION_ID = math.floor(Isaac.GetTime()) end)
@@ -280,6 +280,9 @@ local function build_entity(e)
     exists = call0_bool(e, "Exists"),
     is_enemy = is_enemy,
     is_active_enemy = bool_or_null(call1(e, "IsActiveEnemy", false)),
+    -- EntityFlag.FLAG_CHARM = 1 << 8; EntityFlag.FLAG_FRIENDLY = 1 << 29.
+    is_charmed = bool_or_null(call1(e, "HasEntityFlags", 256)),
+    is_friendly = bool_or_null(call1(e, "HasEntityFlags", 536870912)),
     is_boss = call0_bool(e, "IsBoss"),
     is_invincible = call0_bool(e, "IsInvincible"),
     is_flying = call0_bool(e, "IsFlying"),

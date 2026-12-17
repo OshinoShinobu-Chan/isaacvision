@@ -68,8 +68,8 @@ def _validate_top_level(data: Dict[str, Any], errors: List[str]) -> None:
             errors.append(f"missing top-level field: {key}")
     if data.get("proto") != "isaacvision.observer/1":
         errors.append("proto must be isaacvision.observer/1")
-    if data.get("schema_target") != "0.4":
-        errors.append("schema_target must be 0.4")
+    if data.get("schema_target") != "0.6":
+        errors.append("schema_target must be 0.6")
     for key in TOP_LEVEL_NUMBERS:
         if not _is_number(data.get(key)):
             errors.append(f"{key} must be a number")

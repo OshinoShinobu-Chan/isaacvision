@@ -18,7 +18,7 @@
       },
       "dead": false,
       "depth_offset": 0,
-      "drop_seed": 3100020917,
+      "drop_seed": 3900161570,
       "effect": {
         "damage_source": null,
         "falling_acceleration": null,
@@ -38,17 +38,19 @@
       "entity_flags": 0,
       "exists": true,
       "flip_x": false,
-      "frame_count": 91,
+      "frame_count": 61,
       "friction": 0.800000011920929,
       "grid_collision_class": 0,
       "has_full_health": true,
       "hit_points": 0,
       "index": 1,
-      "init_seed": 3100020917,
+      "init_seed": 3900161570,
       "is_active_enemy": false,
       "is_boss": false,
+      "is_charmed": false,
       "is_enemy": false,
       "is_flying": true,
+      "is_friendly": false,
       "is_invincible": false,
       "is_visible": true,
       "kind": "effect",
@@ -56,18 +58,18 @@
       "max_hit_points": 0,
       "position": {
         "on_screen": true,
-        "screen_x": 253.500015258789,
-        "screen_y": 192,
-        "world_x": 381.26806640625,
-        "world_y": 390.551361083984,
-        "x": 0.593676850723159,
-        "y": 0.8
+        "screen_x": 256.5,
+        "screen_y": 29,
+        "world_x": 385.837280273438,
+        "world_y": 140,
+        "x": 0.600702576112412,
+        "y": 0.120833333333333
       },
       "position_offset": {
         "x": 0,
         "y": 0
       },
-      "ptr_hash": 2388968653,
+      "ptr_hash": 1549165026,
       "render_z_offset": 0,
       "size": 0,
       "size_multi": {
@@ -100,15 +102,831 @@
       "type": 1000,
       "variant": 21,
       "velocity": {
-        "x": -1.0151082277298,
-        "y": 3.82050156593323
+        "x": -1.36678385734558,
+        "y": -0.0672934502363205
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 580523115,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 0.800000011920929,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 2,
+      "init_seed": 580523115,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 323.5,
+        "screen_y": 77.5,
+        "world_x": 489.505615234375,
+        "world_y": 214.869201660156,
+        "x": 0.757611241217799,
+        "y": 0.322916666666667
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549165058,
+      "render_z_offset": 0,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 1,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 21,
+      "velocity": {
+        "x": 4.13103818893433,
+        "y": -0.759925425052643
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 1965379819,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 0.800000011920929,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 3,
+      "init_seed": 1965379819,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 382.5,
+        "screen_y": 176.5,
+        "world_x": 580,
+        "world_y": 366.896148681641,
+        "x": 0.895784543325527,
+        "y": 0.735416666666667
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549168162,
+      "render_z_offset": 0,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 1,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 21,
+      "velocity": {
+        "x": 0.0213874634355307,
+        "y": 2.50984644889832
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 71915255,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 0.800000011920929,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 4,
+      "init_seed": 71915255,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 153.500015258789,
+        "screen_y": 107,
+        "world_x": 227.721267700195,
+        "world_y": 260.307495117188,
+        "x": 0.359484813252433,
+        "y": 0.445833333333333
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549167170,
+      "render_z_offset": 0,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 1,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 21,
+      "velocity": {
+        "x": -0.384658187627792,
+        "y": -4.3388671875
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 2172460561,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 0.800000011920929,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 5,
+      "init_seed": 2172460561,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 283.5,
+        "screen_y": 50,
+        "world_x": 427.975219726563,
+        "world_y": 172.077529907227,
+        "x": 0.663934426229508,
+        "y": 0.208333333333333
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549170274,
+      "render_z_offset": 0,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 1,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 21,
+      "velocity": {
+        "x": -0.149952828884125,
+        "y": -0.197358161211014
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 1202652956,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 1,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 6,
+      "init_seed": 1202652956,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 44.0000152587891,
+        "screen_y": 196.5,
+        "world_x": 58.8754539489746,
+        "world_y": 397.351776123047,
+        "x": 0.103044532221988,
+        "y": 0.81875
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549169282,
+      "render_z_offset": 5000,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 0,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 68,
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 1473005748,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 1,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 7,
+      "init_seed": 1473005748,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 37.5000152587891,
+        "screen_y": 107,
+        "world_x": 49.0610733032227,
+        "world_y": 259.982666015625,
+        "x": 0.0878220497863912,
+        "y": 0.445833333333333
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549172386,
+      "render_z_offset": 5000,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 0,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 68,
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 4026000114,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 1,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 8,
+      "init_seed": 4026000114,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 382.5,
+        "screen_y": 152,
+        "world_x": 580,
+        "world_y": 329.437377929688,
+        "x": 0.895784543325527,
+        "y": 0.633333333333333
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549171394,
+      "render_z_offset": 5000,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 0,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 68,
+      "velocity": {
+        "x": 0,
+        "y": 0
+      },
+      "visible": true
+    },
+    {
+      "collision_damage": 0,
+      "color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "dead": false,
+      "depth_offset": 0,
+      "drop_seed": 543941201,
+      "effect": {
+        "damage_source": null,
+        "falling_acceleration": null,
+        "falling_speed": null,
+        "is_following": null,
+        "is_player_creep": false,
+        "lifespan": null,
+        "max_radius": null,
+        "min_radius": null,
+        "parent_offset": null,
+        "rotation": null,
+        "scale": null,
+        "state": null,
+        "timeout": null
+      },
+      "entity_collision_class": 4,
+      "entity_flags": 0,
+      "exists": true,
+      "flip_x": false,
+      "frame_count": 61,
+      "friction": 1,
+      "grid_collision_class": 0,
+      "has_full_health": true,
+      "hit_points": 0,
+      "index": 9,
+      "init_seed": 543941201,
+      "is_active_enemy": false,
+      "is_boss": false,
+      "is_charmed": false,
+      "is_enemy": false,
+      "is_flying": true,
+      "is_friendly": false,
+      "is_invincible": false,
+      "is_visible": true,
+      "kind": "effect",
+      "mass": 1,
+      "max_hit_points": 0,
+      "position": {
+        "on_screen": true,
+        "screen_x": 15.5000152587891,
+        "screen_y": 139,
+        "world_x": 15.6936302185059,
+        "world_y": 309.360656738281,
+        "x": 0.0362998015428315,
+        "y": 0.579166666666667
+      },
+      "position_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "ptr_hash": 1549158114,
+      "render_z_offset": 5000,
+      "size": 0,
+      "size_multi": {
+        "x": 1,
+        "y": 1
+      },
+      "sorting_layer": 0,
+      "spawn_grid_index": -1,
+      "spawner_type": 0,
+      "spawner_variant": 0,
+      "splat_color": {
+        "a": 1,
+        "b": 1,
+        "bo": 0,
+        "g": 1,
+        "go": 0,
+        "r": 1,
+        "ro": 0
+      },
+      "sprite_offset": {
+        "x": 0,
+        "y": 0
+      },
+      "sprite_rotation": 0,
+      "sprite_scale": {
+        "x": 1,
+        "y": 1
+      },
+      "subtype": 0,
+      "type": 1000,
+      "variant": 68,
+      "velocity": {
+        "x": 0,
+        "y": 0
       },
       "visible": true
     }
   ],
   "export_reason": "periodic",
-  "export_seq": 4,
-  "frame": 91,
+  "export_seq": 3,
+  "frame": 61,
   "game": {
     "absolute_stage": 1,
     "curses": 0,
@@ -127,11 +945,11 @@
     "stage": 1,
     "stage_type": 0,
     "state_hint": "in_game",
-    "time_counter": 91,
+    "time_counter": 61,
     "treasure_room_visits": 0,
     "victory_lap": 0
   },
-  "isaac_frame": 1458,
+  "isaac_frame": 1388,
   "mod_version": "0.1.0",
   "players": [
     {
@@ -147,22 +965,24 @@
       },
       "dead": false,
       "depth_offset": 0,
-      "drop_seed": 2552490639,
+      "drop_seed": 557245762,
       "entity_collision_class": 4,
       "entity_flags": 0,
       "exists": true,
       "flip_x": false,
-      "frame_count": 91,
+      "frame_count": 61,
       "friction": 1,
       "grid_collision_class": 5,
       "has_full_health": true,
       "hit_points": 1,
       "index": 0,
-      "init_seed": 2552490639,
+      "init_seed": 557245762,
       "is_active_enemy": false,
       "is_boss": false,
+      "is_charmed": false,
       "is_enemy": false,
       "is_flying": false,
+      "is_friendly": false,
       "is_invincible": false,
       "is_visible": true,
       "kind": "player",
@@ -315,7 +1135,7 @@
         "x": 0,
         "y": 0
       },
-      "ptr_hash": 2414690965,
+      "ptr_hash": 1574035946,
       "render_z_offset": 5,
       "size": 10,
       "size_multi": {
@@ -359,7 +1179,7 @@
     "alive_bosses": 0,
     "alive_enemies": 0,
     "angel_chance": 0,
-    "award_seed": 3493606849,
+    "award_seed": 2545381808,
     "backdrop": 1,
     "boss_id": 0,
     "bottom_right": {
@@ -381,18 +1201,18 @@
       "y": 0.5
     },
     "config_stage": 0,
-    "decoration_seed": 1185403549,
+    "decoration_seed": 2515405043,
     "descriptor": {
-      "award_seed": 3493606849,
+      "award_seed": 2545381808,
       "challenge_done": false,
       "clear": true,
       "clear_count": 0,
-      "decoration_seed": 1185403549,
+      "decoration_seed": 2515405043,
       "delirium_distance": 0,
       "display_flags": 5,
       "grid_index": 84,
       "has_water": false,
-      "list_index": 6,
+      "list_index": 7,
       "no_reward": false,
       "pits_count": 0,
       "poop_count": 0,
@@ -401,7 +1221,7 @@
       "safe_grid_index": 84,
       "shop_item_discount_idx": -1,
       "shop_item_idx": -1,
-      "spawn_seed": 3497342375,
+      "spawn_seed": 4197303609,
       "surprise_miniboss": false,
       "visited_count": 1
     },
@@ -433,7 +1253,7 @@
         "save_state": {
           "initialized": true,
           "spawn_count": 1,
-          "spawn_seed": 2492636431,
+          "spawn_seed": 548523688,
           "state": 2,
           "type": 16,
           "var_data": 0,
@@ -452,9 +1272,9 @@
         "busted": false,
         "close_animation": "Close",
         "current_room_type": 1,
-        "direction": 1,
+        "direction": 2,
         "extra_visible": false,
-        "grid_index": 7,
+        "grid_index": 74,
         "is_open": true,
         "locked": false,
         "locked_animation": "KeyClosed",
@@ -462,30 +1282,30 @@
         "open_locked_animation": "KeyOpen",
         "position": {
           "on_screen": true,
-          "screen_x": 213.500015258789,
-          "screen_y": 16,
-          "world_x": 320,
-          "world_y": 120,
-          "x": 0.500000035734869,
-          "y": 0.0666666666666667
+          "screen_x": 395.5,
+          "screen_y": 120,
+          "world_x": 600,
+          "world_y": 280,
+          "x": 0.926229508196721,
+          "y": 0.5
         },
         "previous_state": null,
         "previous_variant": null,
         "save_state": {
           "initialized": true,
           "spawn_count": 1,
-          "spawn_seed": 3210250204,
+          "spawn_seed": 1749365459,
           "state": 2,
           "type": 16,
           "var_data": 0,
           "variable_seed": 380231297,
           "variant": 8
         },
-        "side": "up",
-        "slot": 1,
-        "slot_name": "UP0",
+        "side": "right",
+        "slot": 2,
+        "slot_name": "RIGHT0",
         "state": 2,
-        "target_room_index": 71,
+        "target_room_index": 85,
         "target_room_type": 1,
         "variant": 8
       },
@@ -515,7 +1335,7 @@
         "save_state": {
           "initialized": true,
           "spawn_count": 1,
-          "spawn_seed": 3239404443,
+          "spawn_seed": 1062649671,
           "state": 2,
           "type": 16,
           "var_data": 0,
@@ -531,34 +1351,8 @@
         "variant": 8
       }
     ],
-    "frame_count": 91,
+    "frame_count": 61,
     "grid_entities": [
-      {
-        "collision_class": 5,
-        "grid_collision": 5,
-        "grid_index": 7,
-        "position": {
-          "on_screen": true,
-          "screen_x": 213.500015258789,
-          "screen_y": 16,
-          "world_x": 320,
-          "world_y": 120,
-          "x": 0.500000035734869,
-          "y": 0.0666666666666667
-        },
-        "save_state": {
-          "initialized": true,
-          "spawn_count": 1,
-          "spawn_seed": 3210250204,
-          "state": 2,
-          "type": 16,
-          "var_data": 0,
-          "variable_seed": 380231297,
-          "variant": 8
-        },
-        "type": 16,
-        "variant": 8
-      },
       {
         "collision_class": 5,
         "grid_collision": 5,
@@ -575,7 +1369,33 @@
         "save_state": {
           "initialized": true,
           "spawn_count": 1,
-          "spawn_seed": 2492636431,
+          "spawn_seed": 548523688,
+          "state": 2,
+          "type": 16,
+          "var_data": 0,
+          "variable_seed": 380231297,
+          "variant": 8
+        },
+        "type": 16,
+        "variant": 8
+      },
+      {
+        "collision_class": 5,
+        "grid_collision": 5,
+        "grid_index": 74,
+        "position": {
+          "on_screen": true,
+          "screen_x": 395.5,
+          "screen_y": 120,
+          "world_x": 600,
+          "world_y": 280,
+          "x": 0.926229508196721,
+          "y": 0.5
+        },
+        "save_state": {
+          "initialized": true,
+          "spawn_count": 1,
+          "spawn_seed": 1749365459,
           "state": 2,
           "type": 16,
           "var_data": 0,
@@ -601,7 +1421,7 @@
         "save_state": {
           "initialized": true,
           "spawn_count": 1,
-          "spawn_seed": 3239404443,
+          "spawn_seed": 1062649671,
           "state": 2,
           "type": 16,
           "var_data": 0,
@@ -642,7 +1462,7 @@
     },
     "second_boss_id": 0,
     "shape": 1,
-    "spawn_seed": 3497342375,
+    "spawn_seed": 4197303609,
     "top_left": {
       "on_screen": true,
       "screen_x": 44.5000152587891,
@@ -654,8 +1474,8 @@
     },
     "type": 1
   },
-  "room_frame": 91,
-  "schema_target": "0.4",
+  "room_frame": 61,
+  "schema_target": "0.6",
   "screen": {
     "found_hud": true,
     "hud_offset": 0,
@@ -673,7 +1493,7 @@
       "y": -23
     }
   },
-  "session": 2347137145,
-  "time_ms": 2347161574,
+  "session": 2368242607,
+  "time_ms": 2368265829,
   "warnings": []
 }
