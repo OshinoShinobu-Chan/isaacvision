@@ -1,19 +1,20 @@
 # 模型输出结构（Model Output）
 
-- 版本：`schema_version = 0.2`
+- 版本：`schema_version = 0.4`
 - 对应 JSON Schema：`schema/model_output.schema.json`
-- 目标游戏版本：《以撒的结合：忏悔》（The Binding of Isaac: Repentance）
+- 目标游戏版本：《以撒的结合：忏悔》v1.7.9b（The Binding of Isaac: Repentance）
 - 用途：视觉模型根据游戏画面输出的结构化局面信息，供后端决策模型推理使用。
+- 机制依据：v1.7.9b 本地反编译产物 `runs/decompiled/` 与游戏随附 Lua 枚举/脚本。
 
 ## 一、公共约定
 
 - **坐标系**：所有 `x`、`y` 都是 `[0, 1]` 的浮点数，相对**整张输入画面**，左上角为原点，`x` 向右、`y` 向下，与分辨率无关。
-- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕同时给出中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）。
+- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕与地面水迹 `creeps` 同时给出可见范围中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）。
 - **缺省值**：
   - 识别不到的标量/子类型填 `null`；
   - 无内容填 `[]`；
   - 必须给枚举时识别不了用 `"unknown"`（若该枚举定义了 `unknown`）。
-- **身份变化检测（v0.2）**：对种类繁多、识别困难但在游戏中变化不快的身份类字段，主视觉模型不直接识别具体身份，而是输出对应的 `*_change` 状态：
+- **身份变化检测（v0.2 起）**：对种类繁多、识别困难但在游戏中变化不快的身份类字段，主视觉模型不直接识别具体身份，而是输出对应的 `*_change` 状态：
   - `unchanged`：与缓存/上一帧相比身份未变，上层复用缓存；
   - `changed`：同一槽位/对象的身份变为另一项；
   - `appeared`：新出现；
@@ -28,7 +29,7 @@
 
 ```json
 {
-  "schema_version": "0.2",
+  "schema_version": "0.4",
   "game_state": "in_game",
 
   "active_items": [
@@ -72,6 +73,10 @@
     {"type_change": "unchanged", "type": null, "x": 0.18, "y": 0.22}
   ],
 
+  "creeps": [
+    {"type": "red", "x": 0.32, "y": 0.55, "x_min": 0.26, "y_min": 0.50, "x_max": 0.38, "y_max": 0.60}
+  ],
+
   "pickups": [
     {"category": "coin", "subtype": "penny", "detail": null, "detail_change": null, "x": 0.44, "y": 0.61},
     {"category": "card", "subtype": null, "detail": null, "detail_change": "unchanged", "x": 0.55, "y": 0.62}
@@ -82,7 +87,7 @@
   ],
 
   "held_items": [
-    {"category": "trinket", "detail_change": "unchanged", "detail": null}
+    {"category": "trinket", "slot": 0, "detail_change": "unchanged", "detail": null}
   ],
 
   "chests": [
@@ -117,16 +122,16 @@
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `slot` | enum | `primary` 主主动槽；`secondary` 副槽（持有 Schoolbag 时的第二个主动道具，Ctrl 切换）；`pocket` 消耗品槽里的口袋主动道具（Repentance 中部分主动道具可放入消耗品槽，用消耗品键使用，仍算一个主动道具） |
-| `selected` | bool | 当前是否选中/正在显示该主动道具 |
+| `slot` | enum | 对应引擎 `ActiveSlot`：`primary` = `SLOT_PRIMARY` 主主动槽；`secondary` = `SLOT_SECONDARY` 副槽（持有 Schoolbag 时的第二个主动道具，Ctrl 切换）；`pocket` = `SLOT_POCKET` 常驻口袋主动槽（Tainted 角色的口袋主动道具，使用消耗品键）；`pocket_single_use` = `SLOT_POCKET2` 单次使用口袋主动槽（如 Dice Bag 的骰子，使用后移除） |
+| `selected` | bool | 主/副主动槽当前是否处于选中/主显示状态；`pocket` / `pocket_single_use` 固定由口袋槽显示、不参与 Ctrl 切换，通常填 `false` |
 | `item_change` | enum | 主视觉模型输出的道具身份变化状态（`unchanged` / `changed` / `appeared` / `unknown`） |
 | `item_id` | int \| null | 道具编号（Collectible ID），决策模型自行查表；主视觉模型置 `null`，变化时由专门识别模型回填、`unchanged` 时由上层缓存回填；空槽为 `null` 或不输出该项 |
-| `charge` | number \| null | `rooms` 模式下为已填充的格数（整数，0 表示空）；`timed` 模式下为 `0~1` 的连续比例；`none`/`unknown` 时为 `null` |
-| `charge_mode` | enum | `rooms` 清理房间累加/扣除的格状充能（wiki：绿色条范围 1~12 格）；`timed` 使用后随时间连续回充；`none` 没有绿色充能条（一次性或消耗资源的道具）；`unknown` |
+| `charge` | number \| null | `rooms` 模式下为已填充的格数（整数，0 表示空）；`timed` 模式下为 `0~1` 的连续比例；`special`/`unknown` 时为 `null` |
+| `charge_mode` | enum | 对应引擎 `ItemConfig` 充能类型：`rooms` = `CHARGE_NORMAL`（按清理房间/电池累加的格状充能，绿色条范围 1~12 格）；`timed` = `CHARGE_TIMED`（按时间/帧回充的连续充能）；`special` = `CHARGE_SPECIAL`（特殊/无普通充能条，如一次性、资源消耗或自定义充能规则）；`unknown` |
 
 说明：主动道具图标种类多、HUD 图标小，容易误识别，但道具身份跨房间长期不变。因此主视觉模型只判断槽位 `item_change`，身份由缓存/专门识别模型提供。主动道具被替换、丢弃、消耗或空槽出现/消失时，按槽位判断 `changed`/`appeared` 或从数组移除并以缓存失效处理。
 
-依据 wiki「HUD」「Active item」：默认只能带一个主动道具，Schoolbag 可带两个；部分主动道具没有充能条；部分道具使用后按时间回充。
+机制依据：引擎 `ActiveSlot` 有 4 个槽位（含 `SLOT_POCKET2=3`）；`ItemConfig` 定义 `CHARGE_NORMAL` / `CHARGE_TIMED` / `CHARGE_SPECIAL` 三类充能（`items.xml` 的 `chargetype=normal/timed/special`）；`NeedsCharge` 对 `chargetype=special` 恒为 false。Schoolbag 对应`SLOT_SECONDARY`。
 
 ### 3. `health` 血量
 
@@ -146,10 +151,11 @@
 | `soul` | 魂心 | full / half | 加在血条末尾 |
 | `black` | 黑心 | full / half | 耗尽时触发死灵之书效果 |
 | `bone` | 骨心（AB+） | full / half / empty | 需 3 次伤害清空，清空后永久消失 |
+| `rotten_bone` | 腐心填充的骨心（Repentance） | full | HUD 贴图 `RottenBoneHeartFull`：骨心容器内为腐心填充（如 The Forgotten 相关状态） |
 | `broken` | 碎裂之心（Repentance） | empty | 无法被恢复的空容器 |
-| `coin` | 硬币心（Keeper / Tainted Keeper） | full / empty | 仅这两个角色使用，靠硬币恢复 |
+| `coin` | 硬币心（Keeper / Tainted Keeper） | full / half / empty | 仅这两个角色使用，靠硬币恢复；HUD 存在 `CoinHeartHalf`（如 Clicker / Guppy's Collar 等可造成半硬币心） |
 
-> 说明：wiki 排列顺序里写了「永恒之心」位于腐心之后，但机制上它是半颗且与红心/骨心/魂心/黑心叠放，所以设计为 `eternal_heart` 独立布尔字段；`gold_heart` 同理。
+> 说明：wiki 排列顺序里写了「永恒之心」位于腐心之后，但机制上它是半颗且与红心/骨心/魂心/黑心叠放，所以设计为 `eternal_heart` 独立布尔字段；`gold_heart` 同理。反编译 HUD 绘制函数 `FUN_008f98b0` 确认了 `CoinEmpty` / `CoinHeartFull` / `CoinHeartHalf`、`BoneHeartFull/Half/Empty`、`RottenBoneHeartFull`、`BrokenHeart` / `BrokenCoinHeart` 等贴图分支。心槽排列上限仍为 12 颗（抹大拉 Birthright 18 颗）。
 
 ### 4. `resources` 物资数量
 
@@ -163,11 +169,11 @@
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `golden_key` | bool | HUD 钥匙图标为金色（持有金钥匙） |
-| `golden_bomb` | bool | HUD 炸弹图标为金色（持有金炸弹） |
-| `giga_bomb` | bool | 持有 Giga Bomb（炸弹图标变大，覆盖金炸弹图标） |
-| `soul_charges` | int \| null | Bethany 的灵魂充能数 |
-| `blood_charges` | int \| null | Tainted Bethany 的血充能数 |
+| `golden_key` | bool \| null | HUD 钥匙图标为金色（引擎 `HasGoldenKey`） |
+| `golden_bomb` | bool \| null | HUD 炸弹图标为金色（引擎 `HasGoldenBomb`） |
+| `giga_bombs` | int \| null | 持有 Giga Bomb 数量（引擎 `GetNumGigaBombs`/`AddGigaBombs` 计数） |
+| `soul_charges` | int \| null | Bethany 的灵魂充能数（引擎 `GetSoulCharge`） |
+| `blood_charges` | int \| null | Tainted Bethany 的血充能数（引擎 `GetBloodCharge`） |
 | `poop_count` | int \| null | Tainted??? 的便便计数（替代炸弹数） |
 
 ### 5. `stats` 角色当前属性
@@ -185,7 +191,7 @@
 
 注意：
 - Found HUD 可在设置中关闭，且与 The Beast 战斗时不显示（wiki「HUD」）。
-- 这些数值是 Found HUD 显示值；wiki 指出部分属性在 Found HUD 上的计算/显示口径与内部数值不同，后端直接按显示值使用。
+- 这些数值是 Found HUD 显示值；反编译 HUD 更新函数 `FUN_00908710` 确认属性以 `%.2f` 两位小数格式显示；wiki 指出部分属性在 Found HUD 上的计算/显示口径与内部数值不同，后端直接按显示值使用。
 
 ### 6. `deal_chance` 天使房 / 恶魔房开启率
 
@@ -193,11 +199,11 @@ Found HUD 不显示时整体为 `null`。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `devil` | float \| null | 恶魔房开启率，0~100（百分点，按 HUD 显示值） |
-| `angel` | float \| null | 天使房开启率，0~100 |
-| `duality` | bool | 是否拥有二元性（Duality）。此时两房同时开启，HUD 概率提示变为一个符号，`devil`/`angel` 填 `null` |
+| `devil` | float \| null | 恶魔房开启率，0~100（百分点，按 HUD 显示值；HUD 以 `%.1f%%` 一位小数百分比显示） |
+| `angel` | float \| null | 天使房开启率，0~100（同上，一位小数百分比） |
+| `duality` | bool | 是否拥有二元性（Duality，道具 ID 498）。此时两房同时开启，HUD 概率提示变为一个符号，`devil`/`angel` 填 `null` |
 
-说明：Repentance 起，HUD 显示的是「对应房间实际出现的概率」（不再是天使房替换恶魔房的概率）——wiki「The Binding of Isaac: Repentance」。
+说明：Repentance 起，HUD 显示的是「对应房间实际出现的概率」（不再是天使房替换恶魔房的概率）——wiki「The Binding of Isaac: Repentance」；反编译 HUD 更新函数中概率值乘以 100 后按 `%.1f%%` 显示，并有 `+%.1f%%` 增量动画格式。
 
 ### 7. `enemies` 敌人
 
@@ -243,11 +249,15 @@ Wiki 搜索结果：
 | `both` | 障碍物和其他敌人均能穿透 |
 | `unknown` | 无法判断 |
 
+说明：`obstacles`（障碍物穿透）与 `enemies`（敌人穿透）对应玩家眼泪标志 `TearFlags.TEAR_SPECTRAL` 与 `TearFlags.TEAR_PIERCING`；敌方子弹、激光、刀等非玩家眼泪类弹幕不套用这两个标志时 `pierce` 填 `unknown`。
+
 ### 9. `obstacles` 障碍物（实体障碍 + 地形）
 
 数组，每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`（中心坐标）。`type_change` 由主视觉模型判断；`type` 在主视觉模型输出时为 `null`，`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
 
-障碍物类型种类多且变体外观相近，但房间生成后类型固定、不快速变化；仅在新房间、被破坏/熄灭/解锁、或新生成时变化。单个障碍物消失（被炸毁、熄灭等）表现为不再出现在数组中；可伸缩地刺、可移动 TNT、传送点等的位置/状态变化由坐标和上层逻辑处理，类型通常保持 `unchanged`。
+障碍物类型种类多且变体外观相近，但房间生成后类型固定、不快速变化；仅在新房间、被破坏/熄灭/解锁、或新生成时变化。单个障碍物消失（被炸毁、熄灭等）表现为不再出现在数组中；可伸缩地刺、可移动 TNT、传送点等的位置变化由坐标处理，类型通常保持 `unchanged`。
+
+> 引擎机制说明：`obstacles[].type` 是**视觉/语义分类**，不是单一引擎枚举。游戏中障碍物分散在 `GridEntityType`（如岩石 `GRID_ROCK*`、坑 `GRID_PIT`、地刺 `GRID_SPIKES*`、TNT、大便、锁、压力板、雕像、传送点 `GRID_TELEPORTER`、柱子、陷阱门、楼梯 `GRID_STAIRS=18`）、`EntityType`（如火堆 `ENTITY_FIREPLACE=33`、可移动 TNT `ENTITY_MOVABLE_TNT=292`）和 `EffectVariant`（如碎土块 `DIRT_PATCH=116`）中；需维护 `(实体/网格类型 + Variant/SubType) -> schema type` 映射表。当前结构只输出类型与位置，未单独建模地刺伸缩、传送点激活、钥匙方块上锁等内部状态。
 
 **`obstacles[].type` 详细列表（Repentance）：**
 
@@ -296,7 +306,8 @@ Wiki 搜索结果：
 | | `teleporter` | 传送点（Repentance） | 踩上传送到同符号传送点，有激活/未激活状态 |
 | | `rail` | 铁轨（Mines/Ashpit） | 矿车轨道，属于地形 |
 | | `pit` | 沟壑 / 深渊（坑） | 不可步行通过，可飞越；可被推入岩石/大便填平 |
-| | `trapdoor` | 活板门 | 通往下层 |
+| | `trapdoor` | 活板门 | 通往下层（`GRID_TRAPDOOR=17`） |
+| | `stairs` | 楼梯 | 通往下层的楼梯（`GRID_STAIRS=18`） |
 | | `crawlspace_hatch` | 通往夹层的暗门 | 夹层入口（活板门带梯子） |
 | | `angel_statue` | 天使雕像 | 常见于天使房 |
 | | `demon_statue` | 恶魔雕像 | 常见于恶魔房 |
@@ -322,38 +333,41 @@ Wiki 搜索结果：
 | `bag` 福袋 | `grab_bag` 福袋（Afterbirth）；`black_sack` 黑色福袋（Repentance） |
 | `card` 卡牌 | `subtype: null`；`detail` 具体卡牌名或编号；使用 `detail_change` |
 | `rune` 符文/魂石 | `subtype: null`；`detail` 具体符文/魂石名或编号；使用 `detail_change` |
-| `pill` 药丸 | `subtype: null`；`detail` 具体药丸名称/编号（未鉴定时可为空，或后续约定颜色外观编码）；使用 `detail_change` |
+| `pill` 药丸 | `subtype: null`；`detail` 具体药丸名称/编号（未鉴定时可为空，或约定颜色外观 `PillColor` 编码）；使用 `detail_change` |
 | `trinket` 饰品 | `subtype: null`；`detail` 具体饰品名或编号；使用 `detail_change` |
+| `poop` 便便拾取物 | `small_poop` 小屎块；`big_poop` 大屎块（Tainted??? 专属，替代炸弹掉落；引擎 `PickupVariant.PICKUP_POOP=42`，`PoopPickupSubType` 0/1）；`detail_change` 为 `null` |
 | `other` / `unknown` | 兜底（`subtype` 可为具体字符串或 `null`；`detail_change` 为 `null`） |
 
 - `detail_change`：仅 `card`/`rune`/`pill`/`trinket` 使用，主视觉模型输出 `unchanged`/`changed`/`appeared`/`unknown`；其他类别固定为 `null`。
 - `detail`：具体身份名称或编号。主视觉模型置 `null`；`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
 - 四类物品具体种类繁多、480p 下图标小且相似；主模型只需定位并判断是否出现/变化。掉落物被拾取后从数组移除，上层清理对应缓存。
+- 引擎枚举映射：`heart` = `HeartSubType` 12 项；`coin` = `CoinSubType` 7 项；`key` = `KeySubType` 4 项（`key_ring` 对应 `KEY_DOUBLEPACK`）；`battery` = `BatterySubType` 4 项（`lil_battery` 对应 `BATTERY_NORMAL`）；`bag` = `SackSubType` 2 项（`grab_bag` 对应 `SACK_NORMAL`）；`bomb` 的 7 个常规子类型对应 `BombSubType` 1~7，`throwable_bomb` 实际为独立 `PickupVariant.PICKUP_THROWABLEBOMB=41`；`poop` 为 `PickupVariant.PICKUP_POOP=42`。
 
 #### 10.2 `chests`
 
-每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`。`type_change` 由主视觉模型输出；`type` 在主视觉模型输出时为 `null`，变化时由专门识别模型回填，未变化时由上层缓存回填。wiki「Chests」列出的箱子类型：
+每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`。`type_change` 由主视觉模型输出；`type` 在主视觉模型输出时为 `null`，变化时由专门识别模型回填，未变化时由上层缓存回填。仅输出当前可见的**未打开**宝箱；引擎 `ChestSubType` 的 `OPENED=0` / `CLOSED=1` 状态不进入本数组（已打开箱子不输出）。wiki「Chests」列出的箱子类型：
 
-| 枚举值 | 中文名 | 说明 |
-|---|---|---|
-| `chest` | 普通箱子 | 无需条件即可打开 |
-| `locked_chest` | 金箱子 / 锁住的箱子（Golden Chest） | 需要钥匙 |
-| `red_chest` | 红箱子 | 常见于恶魔房/诅咒房，可能传送、给道具/药丸/蓝苍蝇等 |
-| `bomb_chest` | 炸弹箱子 / 石头箱子（Stone Chest） | 只能被爆炸打开，奖励同金箱子 |
-| `eternal_chest` | 永恒箱子 | 蓝色发光，打开后可能重新关上 |
-| `spiked_chest` | 尖刺箱子 | 打开时受半心伤害（除非有免疫） |
-| `mimic_chest` | 拟态箱子（AB+） | 靠近后变成敌人（Mimic） |
-| `old_chest` | 旧箱子 | 需钥匙，奖励为饰品/掉落等 |
-| `wooden_chest` | 木箱子 | 奖励为卡牌/符文或药丸，或木箱子道具 |
-| `mega_chest` | 巨型箱子 | 需 1~7 把钥匙，奖励大量物品/掉落 |
-| `haunted_chest` | 幽灵箱子 | 被 Polty 附身，靠近会扔箱子并造成碰撞伤害 |
-| `moms_chest` | 妈妈的箱子 | 出现在家（Home），首次给饰品，之后给妈妈的箱子道具池 |
+| 枚举值 | 中文名 | 引擎 PickupVariant | 说明 |
+|---|---|---|---|
+| `chest` | 普通箱子 | 50 | 无需条件即可打开 |
+| `locked_chest` | 金箱子 / 锁住的箱子（Golden Chest） | 60 | 需要钥匙 |
+| `red_chest` | 红箱子 | 360 | 常见于恶魔房/诅咒房，可能传送、给道具/药丸/蓝苍蝇等 |
+| `bomb_chest` | 炸弹箱子 / 石头箱子（Stone Chest） | 51 | 只能被爆炸打开，奖励同金箱子 |
+| `eternal_chest` | 永恒箱子 | 53 | 蓝色发光，打开后可能重新关上 |
+| `spiked_chest` | 尖刺箱子 | 52 | 打开时受半心伤害（除非有免疫） |
+| `mimic_chest` | 拟态箱子（AB+） | 54 | 靠近后变成敌人（Mimic） |
+| `old_chest` | 旧箱子 | 55 | 需钥匙，奖励为饰品/掉落等 |
+| `wooden_chest` | 木箱子 | 56 | 奖励为卡牌/符文或药丸，或木箱子道具 |
+| `mega_chest` | 巨型箱子 | 57 | 需 1~7 把钥匙，奖励大量物品/掉落 |
+| `big_chest` | 大箱子（Big Chest） | 340 | 引擎独立变体（代码独立处理；具体外观/出现条件以游戏数据为准） |
+| `haunted_chest` | 幽灵箱子 | 58 | 被 Polty 附身，靠近会扔箱子并造成碰撞伤害 |
+| `moms_chest` | 妈妈的箱子 | 390 | 出现在家（Home），首次给饰品，之后给妈妈的箱子道具池 |
 
-> 注：wiki 页面正文说“十一种箱子”，但页面实际列出以上 12 个标题（含 `Mom's Chest`），这里按页面标题全部保留。
+> 注：wiki 页面正文说“十一种箱子”，但页面实际列出以上 12 个标题（含 `Mom's Chest`），这里按页面标题保留并额外补入引擎 `PICKUP_BIGCHEST=340`。
 
 #### 10.3 `pedestal_items`（底座/地面收藏品道具）
 
-数组，每项 `{"x": float, "y": float, "item_change": 变化状态, "item_id": int|null}`。表示场景中尚未拾取的 Collectible 道具（底座道具等），与普通掉落物 `pickups` 区分。
+数组，每项 `{"x": float, "y": float, "item_change": 变化状态, "item_id": int|null}`。表示场景中可见的、尚未拾取的收藏品道具展示（引擎 `PickupVariant.PICKUP_COLLECTIBLE=100`，含底座道具、商店/恶魔/天使交易展示等），与普通掉落物 `pickups` 区分。
 
 - `item_change`：由主视觉模型输出，判断道具身份是否发生变化（如新房间/新生成道具为 `appeared`）。
 - `item_id`：道具编号（Collectible ID）。主视觉模型置 `null`；`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
@@ -361,12 +375,13 @@ Wiki 搜索结果：
 
 #### 10.4 `held_items`（角色持有的饰品/卡牌/药丸/符文）
 
-数组，每项 `{"category": 类别, "detail_change": 变化状态, "detail": string|null}`。表示 HUD 上角色当前持有的饰品、卡牌、符文/魂石、药丸（区别于 `pickups` 中的地面掉落物，也区别于 `active_items` 的口袋主动道具）。
+数组，每项 `{"category": 类别, "slot": int, "detail_change": 变化状态, "detail": string|null}`。表示 HUD 上角色当前持有的饰品、卡牌、符文/魂石、药丸（区别于 `pickups` 中的地面掉落物，也区别于 `active_items` 的口袋主动道具）。
 
 - `category`：`trinket` / `card` / `rune` / `pill`。
+- `slot`：同类别中的槽位序号（从 0 开始，按引擎口袋物品槽/饰品索引或画面显示顺序排列），用于稳定追踪同一槽位的身份变化。
 - `detail_change`：由主视觉模型输出身份变化状态。
-- `detail`：具体名称或编号。主视觉模型置 `null`；变化时由专门识别模型回填，未变化时由上层缓存回填。
-- 同一类别有多件时按画面显示顺序排列；被使用/丢弃后从数组移除。
+- `detail`：具体身份。`card`/`rune` 记录 `Card` 枚举 ID 或名称；`pill` 记录 `PillColor`（颜色外观）编号/描述或已鉴定名称（引擎效果为 `PillEffect`，外观识别通常只能先拿 `PillColor`）；`trinket` 记录 `TrinketType` 枚举 ID 或名称。主视觉模型置 `null`；变化时由专门识别模型回填，未变化时由上层缓存回填。
+- 被使用/丢弃后从数组移除；同一类别有多件时由 `slot` 区分。
 
 ### 11. `room` 当前房间
 
@@ -383,20 +398,23 @@ Wiki 搜索结果：
 
 灰机 wiki「房间」的「房间尺寸」表（Repentance）：
 
-| 枚举值 | 中文名 | 比例 | 尺寸（格） |
-|---|---|---|---|
-| `normal` | 标准房间 | 1×1 | 13×7 |
-| `closet_wide` | 横向贮藏室 | 1×0.5 | 13×3 |
-| `closet_tall` | 纵向贮藏室 | 0.5×1 | 5×7 |
-| `tall` | 两倍高 | 1×2 | 13×14 |
-| `tall_tight` | 竖长走廊 | 0.5×2 | 5×14 |
-| `wide` | 两倍宽 | 2×1 | 26×7 |
-| `wide_tight` | 横长走廊 | 2×0.5 | 26×3 |
-| `large` | 大房间 | 2×2 | 26×14 |
-| `L1` ~ `L4` | L 型房间（共 4 种朝向/缺角） | 2×2 − 1×1 | 26×14 − 13×7 |
-| `closet_tiny` | 特殊 0.5×0.5 贮藏室（Repentance 新增，仅家层两间 + 死亡证明楼层初始房） | 0.5×0.5 | 7×3 |
+| 枚举值 | 引擎 `RoomShape` | 中文名 | 比例 | 尺寸（格） |
+|---|---|---|---|---|
+| `normal` | `ROOMSHAPE_1x1` (1) | 标准房间 | 1×1 | 13×7 |
+| `closet_wide` | `ROOMSHAPE_IH` (2) | 横向贮藏室 | 1×0.5 | 13×3 |
+| `closet_tall` | `ROOMSHAPE_IV` (3) | 纵向贮藏室 | 0.5×1 | 5×7 |
+| `tall` | `ROOMSHAPE_1x2` (4) | 两倍高 | 1×2 | 13×14 |
+| `tall_tight` | `ROOMSHAPE_IIV` (5) | 竖长走廊 | 0.5×2 | 5×14 |
+| `wide` | `ROOMSHAPE_2x1` (6) | 两倍宽 | 2×1 | 26×7 |
+| `wide_tight` | `ROOMSHAPE_IIH` (7) | 横长走廊 | 2×0.5 | 26×3 |
+| `large` | `ROOMSHAPE_2x2` (8) | 大房间 | 2×2 | 26×14 |
+| `L1` | `ROOMSHAPE_LTL` (9) | L 型房间（缺左上角） | 2×2 − 1×1 | 26×14 − 13×7 |
+| `L2` | `ROOMSHAPE_LTR` (10) | L 型房间（缺右上角） | 2×2 − 1×1 | 26×14 − 13×7 |
+| `L3` | `ROOMSHAPE_LBL` (11) | L 型房间（缺左下角） | 2×2 − 1×1 | 26×14 − 13×7 |
+| `L4` | `ROOMSHAPE_LBR` (12) | L 型房间（缺右下角） | 2×2 − 1×1 | 26×14 − 13×7 |
+| `closet_tiny` | 特殊横向贮藏室布局（非独立 `RoomShape`，布局空间一半不可见） | 特殊 0.5×0.5 贮藏室（Repentance 新增，仅家层两间 + 死亡证明楼层初始房） | 0.5×0.5 | 7×3 |
 
-> 注：灰机 wiki 房间页正文另写了一处“普通大小 15 格长×9 格宽”，与表格 13×7 不一致（可能一个含墙体一个不含）；形状枚举本身不受影响。`L1`~`L4` 对应哪种朝向需要拿到游戏本体或对照四张示意图确认。
+> 注：引擎 `RoomShape` 只有 12 个值（上表前 12 行）；`closet_tiny` 是特殊布局的视觉分类，不是独立 `RoomShape` 枚举。灰机 wiki 房间页正文另写的“普通大小 15 格长×9 格宽”与表格 13×7 口径不一致（可能一个含墙体一个不含）。
 
 #### 11.2 `doors[]`
 
@@ -406,56 +424,89 @@ Wiki 搜索结果：
 | `side` | enum | `up` / `down` / `left` / `right`（门所在墙面/朝向） |
 | `type_change` | enum | 门类型变化状态（`unchanged` / `changed` / `appeared` / `unknown`），由主视觉模型输出 |
 | `type` | enum \| null | 门的具体类型，见下表；主视觉模型置 `null`，变化时由专门识别模型回填，未变化时由上层缓存回填 |
-| `state` | enum | `open` 已开启可通行；`closed` 关闭（如战斗中关上的普通门）；`locked` 上锁（需钥匙/条件）；`blocked` 封死/不可打开；`unknown` |
+| `state` | enum | 门状态：`open` = 引擎 `DoorState.STATE_OPEN`（已开启可通行）；`closed` = `STATE_CLOSED`（关闭，如战斗中关上的普通门；`STATE_INIT` 按未知/关闭处理）；`chained` = `STATE_ONE_CHAIN`；`cracked` = `STATE_HALF_CRACKED`；`locked` = 处于上锁需钥匙/条件状态（`IsLocked` 等）；`blocked` = 封死/不可正常开启（如 `IsBusted` 或特殊阻挡）；`unknown` |
 
 > 门类型种类多且在房间内固定不变，适合变化检测：主视觉模型随房间输出 `type_change`，仅在新房间/门变化时调用专门识别模型。`state` 仍由主视觉模型每帧输出。
+>
+> 引擎机制说明：游戏没有单一「门类型枚举」。反编译门渲染函数 `FUN_006dda40` 根据 `CurrentRoomType`/`TargetRoomType`、门槽位、特殊道具/事件标记选择门动画，再叠加双锁/裂纹/栅栏等额外贴图（如 `door_16_doublelock`、`door_18_crackeddoor`、`door_17_bardoor`）；`locked` / `double_locked` / `boarded` 等属于视觉叠加或状态判定，`state` 需要结合 `GridEntityDoor.State` 与 `IsLocked` / `IsBusted` 判定。数据导出时需维护 `(CurrentRoomType/TargetRoomType + 特殊标志/贴图) -> schema type` 映射表。
 
-**`doors[].type` 枚举（根据灰机 wiki「房间」页列出的门类型/门图片整理）：**
+**`doors[].type` 枚举（v0.3 按反编译门动画贴图补充整理）：**
 
 | 分组 | 枚举值 | 说明 |
 |---|---|---|
-| 普通/通用 | `normal` | 普通门 |
-| | `locked` | 上锁的门（需 1 把钥匙） |
-| | `double_locked` | 双锁门（需 2 把钥匙，如宝库/骰子房） |
-| | `boarded` | 木板封住的门（需炸弹炸开，如卧室/秘密出口） |
-| 房间功能门 | `treasure` | 宝箱房门（金门） |
-| | `boss` | 头目房门（骷髅门；小头目房同用头目门外观） |
-| | `challenge` | 挑战房门 |
-| | `boss_challenge` | 头目挑战房门 |
+| 普通/通用 | `normal` | 普通门（`Door_01_NormalDoor`） |
+| | `locked` | 上锁的门（需 1 把钥匙；视觉叠加/锁定状态） |
+| | `double_locked` | 双锁门（需 2 把钥匙，如宝库/骰子房；叠加 `door_16_doublelock`） |
+| | `boarded` | 木板/栅栏封住的门（需炸弹炸开；叠加 `door_17_bardoor` 等） |
+| 房间功能门 | `treasure` | 宝箱房门（`Door_02_TreasureRoomDoor` 系列） |
+| | `boss` | 头目房门（`Door_10_BossRoomDoor`；小头目房同用头目门外观） |
+| | `challenge` | 挑战/伏击房门（`Door_03_AmbushRoomDoor`） |
+| | `boss_challenge` | 头目挑战房门（`Door_09_BossAmbushRoomDoor`） |
 | | `curse` | 诅咒房门（带刺） |
-| | `sacrifice` | 献祭房门（血色/尖刺） |
-| | `shop` | 商店门 |
-| | `library` | 图书馆门 |
-| | `vault` | 宝库门 |
-| | `dice` | 骰子房门 |
-| | `planetarium` | 星象房门 |
-| | `devil` | 恶魔房门 |
-| | `angel` | 天使房门 |
-| | `secret` | 隐藏房入口（炸开的墙洞） |
-| | `red` | 红色房间门（Red Room） |
-| | `mirror` | 镜子门（Mirror Door，下水道/污水井） |
-| 特殊/剧情 | `strange` | 奇怪的门（A Strange Door） |
-| | `moms_heart` | 妈妈的心脏房门 |
-| | `boss_rush` | 头目车轮战房门 |
-| | `mega_satan` | 超级撒但房门 |
-| | `downpour_entrance` | 下水道/污水井入口门 |
-| | `mines_entrance` | 矿洞/灰坑入口门 |
-| | `mausoleum_entrance` | 陵墓/炼狱入口门 |
-| | `mineshaft` | 矿车门（Mineshaft） |
-| | `blue_womb` | 蓝色子宫门（??? 入口） |
-| | `greed_exit` | 贪婪模式出口门 |
+| | `sacrifice` | 献祭房门（`Door_04_SelfSacrificeRoomDoor`） |
+| | `shop` | 商店门（`door_00_shopdoor`） |
+| | `library` | 图书馆门（`door_13_librarydoor`） |
+| | `vault` | 宝库门（`door_02b_chestroomdoor`，引擎房间类型 `ROOM_CHEST=20`） |
+| | `dice` | 骰子房门（`door_00_diceroomdoor`，引擎 `ROOM_DICE=21`） |
+| | `planetarium` | 星象房门（`Door_00x_PlanetariumDoor`，`ROOM_PLANETARIUM=24`） |
+| | `devil` | 恶魔房门（`Door_07_DevilRoomDoor`） |
+| | `angel` | 天使房门（`Door_07_HolyRoomDoor`） |
+| | `secret` | 隐藏房入口（`Door_08_HoleInWall` 及暗室变体） |
+| | `red` | 红色房间门（`door_00_reddoor` / `door_closet_red` 等） |
+| | `mirror` | 镜子门（`door_downpour_mirror`，下水道/污水井） |
+| | `arcade` | 街机/赌博房门（`Door_05_ArcadeRoomDoor`，`ROOM_ARCADE=9`） |
+| 特殊/剧情 | `house` | 房屋门（`Door_House` / `door_house_cracked`） |
+| | `strange` | 奇怪的门（A Strange Door） |
+| | `hush` | Hush 门（`door_30_HushDoor`） |
+| | `moms_heart` | 妈妈的心脏房门（`Door_MomsHeart`） |
+| | `boss_rush` | 头目车轮战房门（`Door_15_BossRushDoor`，`ROOM_BOSSRUSH=17`） |
+| | `mega_satan` | 超级撒但房门（`Door_24_MegaSatanDoor`） |
+| | `downpour_entrance` | 下水道/污水井入口门（`Door_Downpour`） |
+| | `mines_entrance` | 矿洞/灰坑入口门（`Door_Mines`） |
+| | `mausoleum_entrance` | 陵墓/炼狱入口门（`Door_Mausoleum` / `Door_Mausoleum_Alt`） |
+| | `mineshaft` | 矿车门（`door_mines_mineshaft_light/dark`） |
+| | `blue_womb` | 蓝色子宫门（`door_29_doortobluewomb` / 蓝色子宫入口洞变体） |
+| | `greed_exit` | 贪婪模式出口门（`Door_32_ExitDoor`，`ROOM_GREED_EXIT=23`） |
 | | `unknown` | 其他/未知 |
 
-> 说明：wiki 没有独立的「门」机制页面，上表是从房间页各类房间的门图示和说明整理的；门类型/状态的部分视觉区分（如普通门 vs 锁门、不同楼层的门外观差异）之后可结合游戏本体校准。
+> 说明：表中引擎房间类型/贴图名为反编译与游戏资源核对结果；最终渲染仍可能受楼层主题、事件状态和叠加贴图影响，数据标注阶段需按实际游戏状态做映射。
+
+### 12. `creeps` 地面水迹（Creep）
+
+数组，每项 `{"type": 枚举, "x": float, "y": float, "x_min": float, "y_min": float, "x_max": float, "y_max": float}`。表示当前画面中地面上的各种水迹/液体水迹（Creep）。每片视觉上连续的同类水迹输出一条，`x`/`y` 为其可见范围中心点，`x_min`/`y_min`/`x_max`/`y_max` 为其可见范围轴对齐包围盒（相对整张画面归一化 `[0,1]`）；无 水迹时输出 `[]`。水迹为动态地面效果，不参与 `*_change` 身份变化检测，由主视觉模型每帧直接输出。
+
+**`creeps[].type` 枚举：**
+
+| 枚举值 | 中文名 | 画面/机制说明（wiki 水迹） |
+|---|---|---|
+| `red` | 红色水迹 | 红色血液类水迹，最常见；伤害类水迹 |
+| `green` | 绿色水迹 | 绿色酸液/胆汁/毒液类水迹 |
+| `yellow` | 黄色水迹 | 黄色尿液/柠檬类水迹 |
+| `black` | 黑色水迹 | 黑色焦油/沥青类水迹，减速类 |
+| `white` | 白色水迹 | 白色蜘蛛液/乳白类水迹（含 Milk! 的牛奶水迹），减速类 |
+| `blue` | 蓝色水迹 | 蓝色水/眼泪类水迹（圣水、水瓶座、抑郁等） |
+| `dark_blue` | 深蓝色水迹 | 深蓝色打滑水迹（Hush 光束攻击） |
+| `grey` | 灰色水迹 | 灰色伤害类水迹（The Cage） |
+| `orange` | 橙色水迹 | 橙色减速类水迹（Mama Gurdy） |
+| `brown` | 棕色水迹 | 棕色稀大便/棕色液体，打滑类（Dangle、Brownie、Turdlet、Sisters Vis、IBS、Colostomia 等） |
+| `static` | 静电水迹 | 黑白静电/雪花噪点状水迹（Dogma 第一阶段），伤害类 |
+| `unknown` | 其他/未知 | 无法判断或未覆盖的水迹 |
+
+- 合并约定：同一类型且彼此相接/重叠的水迹视为一片；不同类型相邻时分别输出；被障碍物/角色等遮挡导致不连续时按可见部分输出或按实际视觉连续区域判断。
+- 当前不区分玩家/敌人来源（单帧静态视觉难以可靠区分，且同一颜色可能对应不同来源）；后端可按 `type` 查表并结合其他状态决策。
+- 引擎机制：水迹属于 `EntityType.ENTITY_EFFECT=1000` 特效实体，使用 `EffectVariant` 的不同变体/着色表现；游戏随附枚举中与水迹相关的 `EffectVariant` 包括：`CREEP_RED=22`、`CREEP_GREEN=23`、`CREEP_YELLOW=24`、`CREEP_WHITE=25`、`CREEP_BLACK=26`、`PLAYER_CREEP_LEMON_MISHAP=32`、`PLAYER_CREEP_HOLY_WATER=37`、`PLAYER_CREEP_WHITE=44`、`PLAYER_CREEP_BLACK=45`、`PLAYER_CREEP_RED=46`、`PLAYER_CREEP_GREEN=53`、`PLAYER_CREEP_HOLY_WATER_TRAIL=54`、`CREEP_BROWN=56`、`PLAYER_CREEP_LEMON_PARTY=78`、`PLAYER_CREEP_PUDDLE_MILK=90`、`PLAYER_CREEP_BLACK_POWDER=92`、`PENTAGRAM_BLACK_POWDER=93`、`CREEP_SLIPPERY_BROWN=94`、`CREEP_SLIPPERY_BROWN_GROWING=155`、`COLOSTOMIA_PUDDLE=168`、`CREEP_STATIC=169`、`CREEP_LIQUID_POOP=195`；反编译 `FUN_005ed040`（`EntityEffect.IsPlayerCreep`）判定为玩家水迹的变体为 32/37/44/45/46/53/54/78/90/92/93。深蓝/灰/橙等颜色可能由变体或颜色覆盖表现，数据标注阶段需按实际画面/引擎状态校准映射（`PLAYER_CREEP_YELLOW=204` 为 Repentance+ 变体，不在 v1.7.9b 范围）。
 
 ## 四、待游戏本体确认的点
 
-1. **敌人碰撞箱大小枚举**：`hitbox_size` 暂为字符串占位，模型暂输出 `null`，拿到反编译/数据后按 `collisionRadius`/`Entity.Size` 的实际分布定档（同时确认小体型精英 50% 缩小等修正如何归类）。
-2. **门类型清单与状态语义**：目前基于 wiki 页面图示整理，需对照游戏实体数据确认最终枚举和各状态判定。
-3. **`L1`~`L4` 朝向映射**及房间正文 13×7 / 15×9 的口径差异，可对照房间数据确认。
-4. **Found HUD 显示细节**：HUD 上恶魔/天使概率的具体小数位、Duality 符号形态、Found HUD 关闭/隐藏时的处理，已按“不可见则 `null`”设计，可再用截图/源码确认。
+1. **敌人碰撞箱大小枚举**：`hitbox_size` 暂为字符串占位，模型暂输出 `null`；反编译中尚无现成离散分类枚举，后续需按实际 `collisionRadius`/`Entity.Size` 数据分布定档（同时确认小体型精英 50% 缩小等修正如何归类）。
+2. **门类型/状态映射表**：v0.3 已按反编译门渲染逻辑与贴图补齐 `arcade` / `house` / `hush` 等类型及 `chained` / `cracked` 状态；仍需在数据生成阶段建立 `(RoomType + 贴图/标志) -> schema type/state` 的完整校验表。
+3. **障碍物视觉分类与引擎变体映射表**：`obstacles[].type` 为跨 `GridEntityType` / `EntityType` / `EffectVariant` 的视觉语义分类，需维护 `(Type/Variant/SubType) -> schema type` 映射并校验覆盖。
+4. **`big_chest`、`giga_bombs` 与 `poop_count` 的画面口径**：引擎中均存在对应变体/计数（`PICKUP_BIGCHEST=340`、`GetNumGigaBombs`、Tainted??? 便便计数），需在实机/截图中确认其 HUD/场景外观与模型输出取值。
+5. **Duality 概率符号形态**：`duality=true` 时 `devil`/`angel` 统一约定为 `null`，符号外观细节可在数据采集时再校准。
+6. **水迹类型与引擎变体映射**：v0.4 已按 wiki「水迹」页面拆分 11 种视觉类型并列出相关 `EffectVariant`；深蓝/灰/橙等特殊颜色与 `EffectVariant`/着色对应关系需在数据采集阶段通过实机与只读状态导出器校准。
 
 ## 五、游戏机制信息来源
 
-- 灰机 wiki「以撒的结合中文维基」：房间、障碍物、掉落物、属性、恶魔房、天使房等页面（直连受 Cloudflare 限制，使用 Wayback Machine 快照，含 2026 年快照）。
+- 本地反编译产物：`runs/decompiled/`（基于 v1.7.9b `runs/game/isaac-ng.exe`，含伪代码、字符串表；重点核对 `FUN_006dda40` 门渲染、`FUN_008f98b0` 血量 HUD、`FUN_00908710` Found HUD 数值格式、`FUN_005ed040` 水迹归属判定等）以及游戏随附 Lua 枚举/脚本 `runs/game/resources/scripts/enums.lua`。
+- 灰机 wiki「以撒的结合中文维基」：房间、障碍物、掉落物、属性、恶魔房、天使房、水迹等页面（直连受 Cloudflare 限制，使用 Wayback Machine 快照，含 2026 年快照）。
 - 官方英文 wiki（bindingofisaacrebirth.wiki.gg）：Attributes、Health、HUD、Active item、Hearts、Chests、Coins、Bombs、Keys、Batteries、Grab Bag、Obstacles 子页面（Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter）、Champions、Death、Isaac's Last Will、Endings 等页面（当前 Repentance 内容）。

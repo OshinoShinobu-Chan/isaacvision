@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://isaacvision.local/schema/model_output.schema.json",
   "title": "IsaacVision Model Output",
-  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.2）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。",
+  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.4）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。本版基于 v1.7.9b 反编译机制并新增地面水迹（creeps）输出。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,6 +16,7 @@
     "enemies",
     "bullets",
     "obstacles",
+    "creeps",
     "pickups",
     "pedestal_items",
     "held_items",
@@ -40,13 +41,35 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["red", "rotten", "soul", "black", "bone", "broken", "coin"]
+          "enum": ["red", "rotten", "soul", "black", "bone", "rotten_bone", "broken", "coin"]
         },
         "fill": {
           "type": "string",
           "enum": ["full", "half", "empty"]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "rotten" } }, "required": ["type"] },
+          "then": { "properties": { "fill": { "const": "full" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "soul" } }, "required": ["type"] },
+          "then": { "properties": { "fill": { "enum": ["full", "half"] } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "black" } }, "required": ["type"] },
+          "then": { "properties": { "fill": { "enum": ["full", "half"] } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "rotten_bone" } }, "required": ["type"] },
+          "then": { "properties": { "fill": { "const": "full" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "broken" } }, "required": ["type"] },
+          "then": { "properties": { "fill": { "const": "empty" } } }
+        }
+      ]
     },
     "stats": {
       "type": "object",
@@ -89,6 +112,7 @@
             "rune",
             "pill",
             "trinket",
+            "poop",
             "other",
             "unknown"
           ]
@@ -240,6 +264,20 @@
           "else": {
             "properties": { "detail_change": { "type": "null" } }
           }
+        },
+        {
+          "if": {
+            "properties": { "category": { "const": "poop" } },
+            "required": ["category"]
+          },
+          "then": {
+            "properties": {
+              "subtype": {
+                "type": "string",
+                "enum": ["small_poop", "big_poop"]
+              }
+            }
+          }
         }
       ]
     }
@@ -247,7 +285,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.2"
+      "const": "0.4"
     },
     "game_state": {
       "type": "string",
@@ -262,11 +300,12 @@
         "properties": {
           "slot": {
             "type": "string",
-            "enum": ["primary", "secondary", "pocket"]
+            "enum": ["primary", "secondary", "pocket", "pocket_single_use"],
+            "description": "primary=SLOT_PRIMARY 主主动槽；secondary=SLOT_SECONDARY 书包副槽；pocket=SLOT_POCKET 常驻口袋主动槽（Tainted 角色口袋主动道具）；pocket_single_use=SLOT_POCKET2 单次使用口袋主动槽（如 Dice Bag 骰子）。"
           },
           "selected": {
             "type": "boolean",
-            "description": "当前是否选中/正在显示该主动道具。"
+            "description": "主/副主动槽当前是否处于选中/主显示状态；pocket/pocket_single_use 固定由口袋槽显示、不参与 Ctrl 切换，通常填 false。"
           },
           "item_change": {
             "$ref": "#/definitions/changeState",
@@ -279,11 +318,12 @@
           "charge": {
             "type": ["number", "null"],
             "minimum": 0,
-            "description": "charge_mode=rooms 时为已填充格数（整数）；charge_mode=timed 时为 0~1 连续比例；charge_mode=none/unknown 时为 null。"
+            "description": "charge_mode=rooms 时为已填充格数（整数）；charge_mode=timed 时为 0~1 连续比例；charge_mode=special/unknown 时为 null。"
           },
           "charge_mode": {
             "type": "string",
-            "enum": ["rooms", "timed", "none", "unknown"]
+            "enum": ["rooms", "timed", "special", "unknown"],
+            "description": "对应 ItemConfig 的充能类型：rooms=CHARGE_NORMAL（按房间/电池充能）；timed=CHARGE_TIMED（按时间/帧回充）；special=CHARGE_SPECIAL（特殊/无普通充能条，如一次性、资源消耗或自定义规则）；unknown。"
           }
         }
       }
@@ -321,17 +361,17 @@
         "coins": { "type": "integer", "minimum": 0 },
         "bombs": { "type": "integer", "minimum": 0 },
         "keys": { "type": "integer", "minimum": 0 },
-        "golden_key": { "type": ["boolean", "null"] },
-        "golden_bomb": { "type": ["boolean", "null"] },
-        "giga_bomb": { "type": ["boolean", "null"] },
-        "soul_charges": { "type": ["integer", "null"] },
-        "blood_charges": { "type": ["integer", "null"] },
-        "poop_count": { "type": ["integer", "null"] }
+        "golden_key": { "type": ["boolean", "null"], "description": "HUD 钥匙图标为金色（HasGoldenKey）。" },
+        "golden_bomb": { "type": ["boolean", "null"], "description": "HUD 炸弹图标为金色（HasGoldenBomb）。" },
+        "giga_bombs": { "type": ["integer", "null"], "minimum": 0, "description": "持有 Giga Bomb 数量（引擎 GetNumGigaBombs/AddGigaBombs 计数）。" },
+        "soul_charges": { "type": ["integer", "null"], "description": "Bethany 的灵魂充能数。" },
+        "blood_charges": { "type": ["integer", "null"], "description": "Tainted Bethany 的血充能数。" },
+        "poop_count": { "type": ["integer", "null"], "description": "Tainted??? HUD 便便计数（替代炸弹数）。" }
       }
     },
     "stats": {
       "type": ["object", "null"],
-      "description": "Found HUD 显示的属性数值；Found HUD 关闭/隐藏时整体为 null。",
+      "description": "Found HUD 显示的属性数值（游戏内以两位小数显示）；Found HUD 关闭/隐藏时整体为 null。",
       "additionalProperties": false,
       "required": ["speed", "tears", "damage", "range", "shot_speed", "luck"],
       "properties": {
@@ -345,7 +385,7 @@
     },
     "deal_chance": {
       "type": ["object", "null"],
-      "description": "天使房/恶魔房开启率（百分比 0~100）；Found HUD 不显示时为 null。",
+      "description": "天使房/恶魔房开启率（百分比 0~100，HUD 显示为一位小数如 33.8%）；Found HUD 不显示时为 null。",
       "additionalProperties": false,
       "required": ["devil", "angel", "duality"],
       "properties": {
@@ -375,7 +415,7 @@
     },
     "bullets": {
       "type": "array",
-      "description": "游戏界面上所有子弹/弹幕（玩家与敌方均包含，不区分来源和形态）。坐标为相对整张画面的归一化坐标 [0,1]。",
+      "description": "游戏界面上所有子弹/弹幕（玩家与敌方均包含，不区分来源和形态）。坐标为相对整张画面的归一化坐标 [0,1]。pierce 的 obstacles/enemies 语义对应玩家眼泪 TearFlags 的 TEAR_SPECTRAL / TEAR_PIERCING；敌方弹幕、激光、刀等不套用该标志时填 unknown。",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -390,7 +430,7 @@
           "pierce": {
             "type": "string",
             "enum": ["none", "obstacles", "enemies", "both", "unknown"],
-            "description": "该子弹能否穿透障碍物和其他敌人：none 均不能；obstacles 仅障碍物；enemies 仅其他敌人；both 均可；unknown 无法判断。"
+            "description": "该子弹能否穿透障碍物和其他敌人：none 均不能；obstacles 仅障碍物（TEAR_SPECTRAL）；enemies 仅其他敌人（TEAR_PIERCING）；both 均可；unknown 无法判断或不适用（非玩家眼泪类弹幕）。"
           }
         }
       }
@@ -454,6 +494,7 @@
               "rail",
               "pit",
               "trapdoor",
+              "stairs",
               "crawlspace_hatch",
               "angel_statue",
               "demon_statue",
@@ -466,13 +507,48 @@
         }
       }
     },
+    "creeps": {
+      "type": "array",
+      "description": "当前画面中地面上的各种水迹（Creep，引擎 EntityType.ENTITY_EFFECT=1000 的视觉效果实体）。每片视觉上连续的同类水迹输出一条，坐标为可见范围的归一化中心点与轴对齐包围盒；无 水迹时输出 []。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "x", "y", "x_min", "y_min", "x_max", "y_max"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "水迹视觉/机制类别：red 红、green 绿、yellow 黄、black 黑、white 白、blue 蓝、dark_blue 深蓝、grey 灰、orange 橙、brown 棕、static 静电；无法判断为 unknown。",
+            "enum": [
+              "red",
+              "green",
+              "yellow",
+              "black",
+              "white",
+              "blue",
+              "dark_blue",
+              "grey",
+              "orange",
+              "brown",
+              "static",
+              "unknown"
+            ]
+          },
+          "x": { "$ref": "#/definitions/unit", "description": "该片水迹可见范围中心点 x。" },
+          "y": { "$ref": "#/definitions/unit", "description": "该片水迹可见范围中心点 y。" },
+          "x_min": { "$ref": "#/definitions/unit", "description": "可见范围包围盒左边界 x。" },
+          "y_min": { "$ref": "#/definitions/unit", "description": "可见范围包围盒上边界 y。" },
+          "x_max": { "$ref": "#/definitions/unit", "description": "可见范围包围盒右边界 x。" },
+          "y_max": { "$ref": "#/definitions/unit", "description": "可见范围包围盒下边界 y。" }
+        }
+      }
+    },
     "pickups": {
       "type": "array",
       "items": { "$ref": "#/definitions/pickup" }
     },
     "pedestal_items": {
       "type": "array",
-      "description": "场景中尚未拾取的底座道具/地面收藏品（Collectible 道具）。每项含坐标与身份变化状态；被拾取/消失后从数组移除。",
+      "description": "场景中可见的、尚未拾取的收藏品道具展示（Collectible 道具/引擎 PickupVariant.PICKUP_COLLECTIBLE=100，含底座道具、商店/恶魔/天使交易展示等）。每项含坐标与身份变化状态；被拾取/消失后从数组移除。",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -493,15 +569,20 @@
     },
     "held_items": {
       "type": "array",
-      "description": "角色 HUD 当前持有的饰品/卡牌/符文/药丸。同一类别有多件时按画面显示顺序排列；被使用/丢弃后从数组移除。",
+      "description": "角色 HUD 当前持有的饰品/卡牌/符文/药丸。同一类别有多件时按槽位索引区分；被使用/丢弃后从数组移除。",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["category", "detail_change", "detail"],
+        "required": ["category", "slot", "detail_change", "detail"],
         "properties": {
           "category": {
             "type": "string",
             "enum": ["trinket", "card", "rune", "pill"]
+          },
+          "slot": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "同类别中的槽位序号（从 0 开始，按引擎口袋物品槽/饰品索引或画面显示顺序；用于稳定追踪同一槽位的身份变化）。"
           },
           "detail_change": {
             "$ref": "#/definitions/changeState",
@@ -509,13 +590,14 @@
           },
           "detail": {
             "type": ["string", "null"],
-            "description": "具体名称或编号。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。"
+            "description": "具体身份：card/rune 使用 Card 枚举 ID 或名称；pill 使用 PillColor（颜色外观）编号/描述或已鉴定名称；trinket 使用 TrinketType 枚举 ID 或名称。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。"
           }
         }
       }
     },
     "chests": {
       "type": "array",
+      "description": "当前可见的未打开宝箱（按引擎 PickupVariant 细分类型）；已打开/打开的宝箱不纳入本数组。",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -539,6 +621,7 @@
               "old_chest",
               "wooden_chest",
               "mega_chest",
+              "big_chest",
               "haunted_chest",
               "moms_chest",
               null
@@ -556,6 +639,7 @@
       "properties": {
         "shape": {
           "type": "string",
+          "description": "房间形状。引擎 RoomShape 共 12 个值：normal=1x1、closet_wide=IH、closet_tall=IV、tall=1x2、tall_tight=IIV、wide=2x1、wide_tight=IIH、large=2x2、L1~L4=LTL/LTR/LBL/LBR（缺角方向见文档）；closet_tiny 为 0.5x0.5 特殊横向贮藏室布局，不是独立 RoomShape 枚举值。",
           "enum": [
             "normal",
             "closet_wide",
@@ -591,7 +675,7 @@
               },
               "type": {
                 "type": ["string", "null"],
-                "description": "门的具体类型。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。",
+                "description": "门的具体视觉/功能类型（由引擎 TargetRoomType/CurrentRoomType、门槽位、特殊贴图及锁/栅栏叠加重建）。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。",
                 "enum": [
                   "normal",
                   "locked",
@@ -613,7 +697,10 @@
                   "secret",
                   "red",
                   "mirror",
+                  "arcade",
+                  "house",
                   "strange",
+                  "hush",
                   "moms_heart",
                   "boss_rush",
                   "mega_satan",
@@ -629,7 +716,8 @@
               },
               "state": {
                 "type": "string",
-                "enum": ["open", "closed", "locked", "blocked", "unknown"]
+                "description": "门状态：open/closed 对应 DoorState.STATE_OPEN/STATE_CLOSED（STATE_INIT 按未知/关闭处理）；chained/cracked 对应 STATE_ONE_CHAIN/STATE_HALF_CRACKED；locked 来自 IsLocked 等上锁判定；blocked 为封死/不可正常开启（如 IsBusted 或特殊阻挡）。",
+                "enum": ["open", "closed", "locked", "blocked", "chained", "cracked", "unknown"]
               }
             }
           }
