@@ -17,7 +17,8 @@
 ## 游戏机制信息来源
 
 - 游戏百科：<https://isaac.huijiwiki.com/wiki/%E9%A6%96%E9%A1%B5>
+- 游戏源码反编译产物：`runs/decompiled/`（基于 v1.7.9b 的 `runs/game/isaac-ng.exe`，说明见 `runs/decompiled/README.md`；伪代码入口为 `runs/decompiled/pseudocode/all_pseudocode.c` 与 `runs/decompiled/pseudocode/functions/`，函数索引 `runs/decompiled/pseudocode/function_index.tsv`，字符串表 `runs/decompiled/pseudocode/ghidra_strings.tsv`、`runs/decompiled/strings/`）
 - 涉及游戏机制的问题，只通过以下两种途径获取信息：
   1. 查阅百科中的介绍（注意核对游戏版本）；
-  2. 反编译游戏源码进行确认。
+  2. 查阅本地反编译游戏源码（`runs/decompiled/`）或反编译游戏源码进行确认。
 - **不要擅自推断**游戏机制。
