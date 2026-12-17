@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://isaacvision.local/schema/model_output.schema.json",
   "title": "IsaacVision Model Output",
-  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.1）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。",
+  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.2）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,6 +17,8 @@
     "bullets",
     "obstacles",
     "pickups",
+    "pedestal_items",
+    "held_items",
     "chests",
     "room"
   ],
@@ -25,6 +27,11 @@
       "type": "number",
       "minimum": 0,
       "maximum": 1
+    },
+    "changeState": {
+      "type": "string",
+      "enum": ["unchanged", "changed", "appeared", "unknown"],
+      "description": "身份变化状态：unchanged 与缓存/上一帧相比身份未变（复用缓存）；changed 同一槽位/对象的身份变为另一项；appeared 新出现；unknown 无法判断。对象/槽位消失通过不再出现在对应数组中表达。"
     },
     "heartSlot": {
       "type": "object",
@@ -67,7 +74,7 @@
     "pickup": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["category", "subtype", "detail", "x", "y"],
+      "required": ["category", "subtype", "detail", "detail_change", "x", "y"],
       "properties": {
         "category": {
           "type": "string",
@@ -89,7 +96,12 @@
         "subtype": { "type": ["string", "null"] },
         "detail": {
           "type": ["string", "null"],
-          "description": "可选的具体名称或编号（卡牌/符文/药丸/饰品等识别得出时填写），识别不了或无需填写时为 null。"
+          "description": "具体名称或编号（card/rune/pill/trinket 的详细身份）。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填；其他类别可为 null。"
+        },
+        "detail_change": {
+          "type": ["string", "null"],
+          "enum": ["unchanged", "changed", "appeared", "unknown", null],
+          "description": "仅 category 为 card/rune/pill/trinket 时使用：由主视觉模型输出的具体身份变化状态；其他类别必须为 null。"
         },
         "x": { "$ref": "#/definitions/unit" },
         "y": { "$ref": "#/definitions/unit" }
@@ -217,7 +229,16 @@
             "required": ["category"]
           },
           "then": {
-            "properties": { "subtype": { "type": "null" } }
+            "properties": {
+              "subtype": { "type": "null" },
+              "detail_change": {
+                "type": "string",
+                "enum": ["unchanged", "changed", "appeared", "unknown"]
+              }
+            }
+          },
+          "else": {
+            "properties": { "detail_change": { "type": "null" } }
           }
         }
       ]
@@ -226,7 +247,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.1"
+      "const": "0.2"
     },
     "game_state": {
       "type": "string",
@@ -237,7 +258,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["slot", "selected", "item_id", "charge", "charge_mode"],
+        "required": ["slot", "selected", "item_change", "item_id", "charge", "charge_mode"],
         "properties": {
           "slot": {
             "type": "string",
@@ -247,9 +268,13 @@
             "type": "boolean",
             "description": "当前是否选中/正在显示该主动道具。"
           },
+          "item_change": {
+            "$ref": "#/definitions/changeState",
+            "description": "主动道具身份相对缓存/上一帧的变化状态，由主视觉模型输出。"
+          },
           "item_id": {
             "type": ["integer", "null"],
-            "description": "主动道具编号（Collectible ID），只给编号；空槽可为 null。"
+            "description": "主动道具编号（Collectible ID），只给编号。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填；空槽为 null。"
           },
           "charge": {
             "type": ["number", "null"],
@@ -375,10 +400,15 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["type", "x", "y"],
+        "required": ["type_change", "type", "x", "y"],
         "properties": {
+          "type_change": {
+            "$ref": "#/definitions/changeState",
+            "description": "障碍物类型相对缓存/上一帧的变化状态，由主视觉模型输出。"
+          },
           "type": {
-            "type": "string",
+            "type": ["string", "null"],
+            "description": "障碍物具体类型。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。",
             "enum": [
               "rock",
               "rock_tinted",
@@ -427,7 +457,8 @@
               "crawlspace_hatch",
               "angel_statue",
               "demon_statue",
-              "unknown"
+              "unknown",
+              null
             ]
           },
           "x": { "$ref": "#/definitions/unit" },
@@ -439,15 +470,64 @@
       "type": "array",
       "items": { "$ref": "#/definitions/pickup" }
     },
+    "pedestal_items": {
+      "type": "array",
+      "description": "场景中尚未拾取的底座道具/地面收藏品（Collectible 道具）。每项含坐标与身份变化状态；被拾取/消失后从数组移除。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["x", "y", "item_change", "item_id"],
+        "properties": {
+          "x": { "$ref": "#/definitions/unit" },
+          "y": { "$ref": "#/definitions/unit" },
+          "item_change": {
+            "$ref": "#/definitions/changeState",
+            "description": "收藏品道具身份相对缓存/上一帧的变化状态，由主视觉模型输出。"
+          },
+          "item_id": {
+            "type": ["integer", "null"],
+            "description": "道具编号（Collectible ID）。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。"
+          }
+        }
+      }
+    },
+    "held_items": {
+      "type": "array",
+      "description": "角色 HUD 当前持有的饰品/卡牌/符文/药丸。同一类别有多件时按画面显示顺序排列；被使用/丢弃后从数组移除。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "detail_change", "detail"],
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["trinket", "card", "rune", "pill"]
+          },
+          "detail_change": {
+            "$ref": "#/definitions/changeState",
+            "description": "持有物品具体身份相对缓存/上一帧的变化状态，由主视觉模型输出。"
+          },
+          "detail": {
+            "type": ["string", "null"],
+            "description": "具体名称或编号。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。"
+          }
+        }
+      }
+    },
     "chests": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["type", "x", "y"],
+        "required": ["type_change", "type", "x", "y"],
         "properties": {
+          "type_change": {
+            "$ref": "#/definitions/changeState",
+            "description": "宝箱类型相对缓存/上一帧的变化状态，由主视觉模型输出。"
+          },
           "type": {
-            "type": "string",
+            "type": ["string", "null"],
+            "description": "宝箱具体类型。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。",
             "enum": [
               "chest",
               "locked_chest",
@@ -460,7 +540,8 @@
               "wooden_chest",
               "mega_chest",
               "haunted_chest",
-              "moms_chest"
+              "moms_chest",
+              null
             ]
           },
           "x": { "$ref": "#/definitions/unit" },
@@ -496,7 +577,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["x", "y", "side", "type", "state"],
+            "required": ["x", "y", "side", "type_change", "type", "state"],
             "properties": {
               "x": { "$ref": "#/definitions/unit" },
               "y": { "$ref": "#/definitions/unit" },
@@ -504,8 +585,13 @@
                 "type": "string",
                 "enum": ["up", "down", "left", "right"]
               },
+              "type_change": {
+                "$ref": "#/definitions/changeState",
+                "description": "门类型相对缓存/上一帧的变化状态，由主视觉模型输出。"
+              },
               "type": {
-                "type": "string",
+                "type": ["string", "null"],
+                "description": "门的具体类型。主视觉模型置 null；changed/appeared/unknown 时由专门识别模型回填，unchanged 时由上层缓存回填。",
                 "enum": [
                   "normal",
                   "locked",
@@ -537,7 +623,8 @@
                   "mineshaft",
                   "blue_womb",
                   "greed_exit",
-                  "unknown"
+                  "unknown",
+                  null
                 ]
               },
               "state": {

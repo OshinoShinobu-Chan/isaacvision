@@ -1,6 +1,6 @@
 # 模型输出结构（Model Output）
 
-- 版本：`schema_version = 0.1`
+- 版本：`schema_version = 0.2`
 - 对应 JSON Schema：`schema/model_output.schema.json`
 - 目标游戏版本：《以撒的结合：忏悔》（The Binding of Isaac: Repentance）
 - 用途：视觉模型根据游戏画面输出的结构化局面信息，供后端决策模型推理使用。
@@ -13,17 +13,26 @@
   - 识别不到的标量/子类型填 `null`；
   - 无内容填 `[]`；
   - 必须给枚举时识别不了用 `"unknown"`（若该枚举定义了 `unknown`）。
+- **身份变化检测（v0.2）**：对种类繁多、识别困难但在游戏中变化不快的身份类字段，主视觉模型不直接识别具体身份，而是输出对应的 `*_change` 状态：
+  - `unchanged`：与缓存/上一帧相比身份未变，上层复用缓存；
+  - `changed`：同一槽位/对象的身份变为另一项；
+  - `appeared`：新出现；
+  - `unknown`：无法判断变化与否。
+  - 对应关系：`active_items[].item_change` → `item_id`；`pickups[].detail_change`（仅 `card`/`rune`/`pill`/`trinket`）→ `detail`；`obstacles[].type_change` → `type`；`room.doors[].type_change` → `type`；`chests[].type_change` → `type`；`pedestal_items[].item_change` → `item_id`；`held_items[].detail_change` → `detail`。
+  - 主视觉模型输出时，对应的身份值字段（`item_id` / `type` / `detail`）置 `null`；`unchanged` 时由上层用缓存回填；`changed`/`appeared`/`unknown` 时再调用专门识别模型识别具体身份并回填。最终交给决策模型的局面应使用回填后的身份值。
+  - 对象/槽位消失（被拾取、破坏、切房、使用/丢弃等）不单独输出 `removed`：不再出现在对应数组中即可，由上层使缓存失效。
+  - 坐标、`slot`、`selected`、`charge`、`charge_mode`、`state` 等非身份信息仍由主视觉模型每帧正常输出。
 - **模型只输出结构，不输出解释文本**。主动道具只给编号，不给名称、效果、最大充能。
 
 ## 二、总体结构（JSON 示例）
 
 ```json
 {
-  "schema_version": "0.1",
+  "schema_version": "0.2",
   "game_state": "in_game",
 
   "active_items": [
-    {"slot": "primary", "selected": true, "item_id": 105, "charge": 3, "charge_mode": "rooms"}
+    {"slot": "primary", "selected": true, "item_change": "unchanged", "item_id": null, "charge": 3, "charge_mode": "rooms"}
   ],
 
   "health": {
@@ -60,21 +69,30 @@
   ],
 
   "obstacles": [
-    {"type": "rock", "x": 0.18, "y": 0.22}
+    {"type_change": "unchanged", "type": null, "x": 0.18, "y": 0.22}
   ],
 
   "pickups": [
-    {"category": "coin", "subtype": "penny", "detail": null, "x": 0.44, "y": 0.61}
+    {"category": "coin", "subtype": "penny", "detail": null, "detail_change": null, "x": 0.44, "y": 0.61},
+    {"category": "card", "subtype": null, "detail": null, "detail_change": "unchanged", "x": 0.55, "y": 0.62}
+  ],
+
+  "pedestal_items": [
+    {"x": 0.64, "y": 0.34, "item_change": "appeared", "item_id": null}
+  ],
+
+  "held_items": [
+    {"category": "trinket", "detail_change": "unchanged", "detail": null}
   ],
 
   "chests": [
-    {"type": "chest", "x": 0.70, "y": 0.30}
+    {"type_change": "unchanged", "type": null, "x": 0.70, "y": 0.30}
   ],
 
   "room": {
     "shape": "normal",
     "doors": [
-      {"x": 0.50, "y": 0.11, "side": "up", "type": "normal", "state": "open"}
+      {"x": 0.50, "y": 0.11, "side": "up", "type_change": "unchanged", "type": null, "state": "open"}
     ]
   }
 }
@@ -101,9 +119,12 @@
 |---|---|---|
 | `slot` | enum | `primary` 主主动槽；`secondary` 副槽（持有 Schoolbag 时的第二个主动道具，Ctrl 切换）；`pocket` 消耗品槽里的口袋主动道具（Repentance 中部分主动道具可放入消耗品槽，用消耗品键使用，仍算一个主动道具） |
 | `selected` | bool | 当前是否选中/正在显示该主动道具 |
-| `item_id` | int \| null | 道具编号（Collectible ID），决策模型自行查表；空槽输出 `null` 或不输出该项 |
+| `item_change` | enum | 主视觉模型输出的道具身份变化状态（`unchanged` / `changed` / `appeared` / `unknown`） |
+| `item_id` | int \| null | 道具编号（Collectible ID），决策模型自行查表；主视觉模型置 `null`，变化时由专门识别模型回填、`unchanged` 时由上层缓存回填；空槽为 `null` 或不输出该项 |
 | `charge` | number \| null | `rooms` 模式下为已填充的格数（整数，0 表示空）；`timed` 模式下为 `0~1` 的连续比例；`none`/`unknown` 时为 `null` |
 | `charge_mode` | enum | `rooms` 清理房间累加/扣除的格状充能（wiki：绿色条范围 1~12 格）；`timed` 使用后随时间连续回充；`none` 没有绿色充能条（一次性或消耗资源的道具）；`unknown` |
+
+说明：主动道具图标种类多、HUD 图标小，容易误识别，但道具身份跨房间长期不变。因此主视觉模型只判断槽位 `item_change`，身份由缓存/专门识别模型提供。主动道具被替换、丢弃、消耗或空槽出现/消失时，按槽位判断 `changed`/`appeared` 或从数组移除并以缓存失效处理。
 
 依据 wiki「HUD」「Active item」：默认只能带一个主动道具，Schoolbag 可带两个；部分主动道具没有充能条；部分道具使用后按时间回充。
 
@@ -224,7 +245,9 @@ Wiki 搜索结果：
 
 ### 9. `obstacles` 障碍物（实体障碍 + 地形）
 
-数组，每项 `{"type": 枚举, "x": float, "y": float}`（中心坐标）。
+数组，每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`（中心坐标）。`type_change` 由主视觉模型判断；`type` 在主视觉模型输出时为 `null`，`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
+
+障碍物类型种类多且变体外观相近，但房间生成后类型固定、不快速变化；仅在新房间、被破坏/熄灭/解锁、或新生成时变化。单个障碍物消失（被炸毁、熄灭等）表现为不再出现在数组中；可伸缩地刺、可移动 TNT、传送点等的位置/状态变化由坐标和上层逻辑处理，类型通常保持 `unchanged`。
 
 **`obstacles[].type` 详细列表（Repentance）：**
 
@@ -281,11 +304,11 @@ Wiki 搜索结果：
 
 依据：灰机 wiki「障碍物」列出的主要类别（石头、大便、火堆、蛛网、炸药桶、地刺、方块、按钮、碎土块、铁轨、传送点，以及活板门/暗门、恶魔/天使雕像、沟壑等）；wiki.gg 的 Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter 各页面。
 
-### 10. 掉落物 `pickups` 与宝箱 `chests`
+### 10. 掉落物 `pickups`、收藏品 `pedestal_items`、持有物品 `held_items` 与宝箱 `chests`
 
 #### 10.1 `pickups`（非宝箱拾取物）
 
-每项：`{"category": 大类, "subtype": 子类型或 null, "detail": 可选具体名称/编号或 null, "x": float, "y": float}`。
+每项：`{"category": 大类, "subtype": 子类型或 null, "detail": 具体名称/编号或 null, "detail_change": 变化状态或 null, "x": float, "y": float}`。
 
 按「分级：大类 + 细化」：
 
@@ -297,15 +320,19 @@ Wiki 搜索结果：
 | `key` 钥匙 | `key` 钥匙；`golden_key` 金钥匙；`key_ring` 钥匙环（给 2 把钥匙）；`charged_key` 充能钥匙（Afterbirth+） |
 | `battery` 电池 | `lil_battery` 小电池（普通）；`micro_battery` 微型电池（Repentance）；`mega_battery` 巨型电池（Repentance）；`golden_battery` 金电池（Repentance） |
 | `bag` 福袋 | `grab_bag` 福袋（Afterbirth）；`black_sack` 黑色福袋（Repentance） |
-| `card` 卡牌 | `subtype: null`；`detail` 可选填具体卡牌名或编号（识别不了填空） |
-| `rune` 符文/魂石 | `subtype: null`；`detail` 可选填具体符文/魂石名或编号 |
-| `pill` 药丸 | `subtype: null`；`detail` 可选填具体药丸名称/编号（未鉴定时可为空，或后续约定颜色外观编码） |
-| `trinket` 饰品 | `subtype: null`；`detail` 可选填具体饰品名或编号 |
-| `other` / `unknown` | 兜底（`subtype` 可为具体字符串或 `null`） |
+| `card` 卡牌 | `subtype: null`；`detail` 具体卡牌名或编号；使用 `detail_change` |
+| `rune` 符文/魂石 | `subtype: null`；`detail` 具体符文/魂石名或编号；使用 `detail_change` |
+| `pill` 药丸 | `subtype: null`；`detail` 具体药丸名称/编号（未鉴定时可为空，或后续约定颜色外观编码）；使用 `detail_change` |
+| `trinket` 饰品 | `subtype: null`；`detail` 具体饰品名或编号；使用 `detail_change` |
+| `other` / `unknown` | 兜底（`subtype` 可为具体字符串或 `null`；`detail_change` 为 `null`） |
+
+- `detail_change`：仅 `card`/`rune`/`pill`/`trinket` 使用，主视觉模型输出 `unchanged`/`changed`/`appeared`/`unknown`；其他类别固定为 `null`。
+- `detail`：具体身份名称或编号。主视觉模型置 `null`；`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
+- 四类物品具体种类繁多、480p 下图标小且相似；主模型只需定位并判断是否出现/变化。掉落物被拾取后从数组移除，上层清理对应缓存。
 
 #### 10.2 `chests`
 
-每项 `{"type": 枚举, "x": float, "y": float}`。wiki「Chests」列出的箱子类型：
+每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`。`type_change` 由主视觉模型输出；`type` 在主视觉模型输出时为 `null`，变化时由专门识别模型回填，未变化时由上层缓存回填。wiki「Chests」列出的箱子类型：
 
 | 枚举值 | 中文名 | 说明 |
 |---|---|---|
@@ -324,13 +351,30 @@ Wiki 搜索结果：
 
 > 注：wiki 页面正文说“十一种箱子”，但页面实际列出以上 12 个标题（含 `Mom's Chest`），这里按页面标题全部保留。
 
+#### 10.3 `pedestal_items`（底座/地面收藏品道具）
+
+数组，每项 `{"x": float, "y": float, "item_change": 变化状态, "item_id": int|null}`。表示场景中尚未拾取的 Collectible 道具（底座道具等），与普通掉落物 `pickups` 区分。
+
+- `item_change`：由主视觉模型输出，判断道具身份是否发生变化（如新房间/新生成道具为 `appeared`）。
+- `item_id`：道具编号（Collectible ID）。主视觉模型置 `null`；`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
+- 道具被拾取/消失后从数组移除，由上层清理缓存。
+
+#### 10.4 `held_items`（角色持有的饰品/卡牌/药丸/符文）
+
+数组，每项 `{"category": 类别, "detail_change": 变化状态, "detail": string|null}`。表示 HUD 上角色当前持有的饰品、卡牌、符文/魂石、药丸（区别于 `pickups` 中的地面掉落物，也区别于 `active_items` 的口袋主动道具）。
+
+- `category`：`trinket` / `card` / `rune` / `pill`。
+- `detail_change`：由主视觉模型输出身份变化状态。
+- `detail`：具体名称或编号。主视觉模型置 `null`；变化时由专门识别模型回填，未变化时由上层缓存回填。
+- 同一类别有多件时按画面显示顺序排列；被使用/丢弃后从数组移除。
+
 ### 11. `room` 当前房间
 
 ```json
 "room": {
   "shape": "normal",
   "doors": [
-    {"x": 0.50, "y": 0.11, "side": "up", "type": "normal", "state": "open"}
+    {"x": 0.50, "y": 0.11, "side": "up", "type_change": "unchanged", "type": null, "state": "open"}
   ]
 }
 ```
@@ -360,8 +404,11 @@ Wiki 搜索结果：
 |---|---|---|
 | `x`, `y` | float | 门（门洞中心）在整张画面中的归一化坐标 |
 | `side` | enum | `up` / `down` / `left` / `right`（门所在墙面/朝向） |
-| `type` | enum | 见下表 |
+| `type_change` | enum | 门类型变化状态（`unchanged` / `changed` / `appeared` / `unknown`），由主视觉模型输出 |
+| `type` | enum \| null | 门的具体类型，见下表；主视觉模型置 `null`，变化时由专门识别模型回填，未变化时由上层缓存回填 |
 | `state` | enum | `open` 已开启可通行；`closed` 关闭（如战斗中关上的普通门）；`locked` 上锁（需钥匙/条件）；`blocked` 封死/不可打开；`unknown` |
+
+> 门类型种类多且在房间内固定不变，适合变化检测：主视觉模型随房间输出 `type_change`，仅在新房间/门变化时调用专门识别模型。`state` 仍由主视觉模型每帧输出。
 
 **`doors[].type` 枚举（根据灰机 wiki「房间」页列出的门类型/门图片整理）：**
 
