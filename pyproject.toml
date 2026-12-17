@@ -1,0 +1,6 @@
+[project]
+name = "isaacvision"
+version = "0.1.0"
+description = "Vision frontend for The Binding of Isaac: Repentance game AI"
+requires-python = ">=3.11"
+dependencies = []
