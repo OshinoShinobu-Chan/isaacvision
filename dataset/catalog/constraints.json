@@ -541,6 +541,255 @@
         "non_downstairs_shape": "ladder",
         "all_shapes_require_case_coverage": true
       }
+    },
+    "interactable_type_mapping_rule": {
+      "description": "interactables[].type 由主视觉模型逐帧直接识别输出（非 *_change、非身份缓存），枚举覆盖本地 v1.7.9b entities2.xml 中 EntityType.ENTITY_SLOT=6 的全部 18 个 Variant（1~18）：slot_machine、blood_donation_machine、fortune_telling_machine、beggar、devil_beggar、shell_game、key_master、donation_machine、bomb_bum、shop_restock_machine、greed_donation_machine、moms_dressing_table、battery_bum、isaac_secret、hell_game、crane_game、confessional、rotten_beggar；每项只输出 type 与可见中心点 x/y。v1.7.9b 无 Repentance+ 的 Revive Machine（EntityType 6 variant 19）。",
+      "rule": {
+        "field": "interactables[].type",
+        "direct_output": true,
+        "no_change_state": true,
+        "output_fields": [
+          "type",
+          "x",
+          "y"
+        ],
+        "entity_type": 6,
+        "entity_type_enum": "ENTITY_SLOT",
+        "type_mapping": {
+          "slot_machine": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 1,
+            "xml_name": "Slot Machine",
+            "anm2path": "006.001_Slot Machine.anm2",
+            "name_zh": "老虎机",
+            "mechanics": "碰撞消耗 1 硬币转动老虎机，按概率给出炸弹/钥匙/心/药丸/硬币/苍蝇等奖励（也可能无奖励或自毁）；可被爆炸破坏并掉落奖励；常见于 Arcade、Secret Room 等，也可由 X-Wheel of Fortune 生成。",
+            "wiki_pages": [
+              "Machines"
+            ]
+          },
+          "blood_donation_machine": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 2,
+            "xml_name": "Blood Donation Machine",
+            "anm2path": "006.002_Blood Donation Machine.anm2",
+            "name_zh": "献血机",
+            "mechanics": "碰撞消耗半颗心（Womb 及之后楼层消耗一整颗心），按概率给出 1~2 枚硬币（Hard 模式 1 枚）或稀有 Child's Heart；每次捐献有概率爆炸并给出 Blood Bag 或 IV Bag；也可用炸弹炸毁。",
+            "wiki_pages": [
+              "Machines"
+            ]
+          },
+          "fortune_telling_machine": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 3,
+            "xml_name": "Fortune Telling Machine",
+            "anm2path": "006.003_Fortune Telling Machine.anm2",
+            "name_zh": "算命机",
+            "mechanics": "碰撞消耗 1 硬币，显示占卜文本/特殊种子，或按概率掉落饰品、魂心、卡牌/符文、Crystal Ball；有概率自毁或被炸毁。",
+            "wiki_pages": [
+              "Machines"
+            ]
+          },
+          "beggar": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 4,
+            "xml_name": "Beggar",
+            "anm2path": "006.004_Beggar.anm2",
+            "name_zh": "普通乞丐",
+            "mechanics": "碰撞消耗 1 硬币，按概率掉落心、炸弹、钥匙、卡牌、食物类道具或 Beggar 物品池道具；给出道具后消失；可被炸毁。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          },
+          "devil_beggar": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 5,
+            "xml_name": "Devil Beggar",
+            "anm2path": "006.005_Devil Beggar.anm2",
+            "name_zh": "恶魔乞丐",
+            "mechanics": "碰撞消耗半颗心（Chapter 4 及之后消耗一整颗心），按概率掉落药丸、卡牌、饰品或 Devil Beggar 物品池道具；给出道具后消失；可被炸毁并生成蜘蛛。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          },
+          "shell_game": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 6,
+            "xml_name": "Shell Game",
+            "anm2path": "006.006_Shell Game.anm2",
+            "name_zh": "壳牌游戏",
+            "mechanics": "碰撞消耗 1 硬币开始三选一猜壳小游戏：猜中获得对应拾取物（含 Skatole），失败生成 Attack Fly；Skatole 给出后消失。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          },
+          "key_master": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 7,
+            "xml_name": "Key Master",
+            "anm2path": "006.007_Key Master.anm2",
+            "name_zh": "钥匙大师",
+            "mechanics": "碰撞消耗 1 钥匙，按概率掉落随机宝箱、Paper Clip 或 Key Master 物品池道具；给出道具或 Paper Clip 后消失；可被炸毁。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          },
+          "donation_machine": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 8,
+            "xml_name": "Donation Machine",
+            "anm2path": "006.008_DonationMachine.anm2",
+            "name_zh": "捐款机（存款机）",
+            "mechanics": "碰撞消耗 1 硬币并持久累计商店捐款，可能卡机（本局后续捐款机也会卡住）并推动商店升级/解锁；累计达到 1000 时爆炸重置；可被炸毁并掉落硬币、减少累计。",
+            "wiki_pages": [
+              "Machines",
+              "Donation Machine"
+            ]
+          },
+          "bomb_bum": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 9,
+            "xml_name": "Bomb Bum",
+            "anm2path": "006.009_Bomb Bum.anm2",
+            "name_zh": "炸弹乞丐",
+            "mechanics": "碰撞消耗 1 炸弹，按概率掉落 1~3 硬币、心或 Bomb Bum 物品池道具；给出道具后消失；免疫普通炸弹，被炸时会生成若干 Troll Bomb（特殊处决伤害除外）。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          },
+          "shop_restock_machine": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 10,
+            "xml_name": "Shop Restock Machine",
+            "anm2path": "006.010_RestockMachine.anm2",
+            "name_zh": "商店补货机",
+            "mechanics": "碰撞消耗 1 硬币：在商店/Black Market 中重抽在售物品与拾取物并补满空货架，其他房间重抽房内物品；连续触发后可能损坏，可被炸毁。",
+            "wiki_pages": [
+              "Machines"
+            ]
+          },
+          "greed_donation_machine": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 11,
+            "xml_name": "Greed Donation Machine",
+            "anm2path": "006.011_GreedDonationMachine.anm2",
+            "name_zh": "Greed 捐款机",
+            "mechanics": "碰撞消耗 1 硬币并持久累计 Greed/Greedier 捐款（卡机概率按角色累计）；累计达到 1000 时爆炸；出现在 Greed/Greedier 的 Ultra Greed 战后。",
+            "wiki_pages": [
+              "Greed Donation Machine"
+            ]
+          },
+          "moms_dressing_table": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 12,
+            "xml_name": "Mom's Dressing Table",
+            "anm2path": "006.012_MomDressingTable.anm2",
+            "name_zh": "妈妈的梳妆台",
+            "mechanics": "碰撞随机改变角色外观（仅显示少量道具外观）；被爆炸破坏后掉落 1~4 药丸，1% 概率给出 Mom's 系列道具。",
+            "wiki_pages": [
+              "Machines"
+            ]
+          },
+          "battery_bum": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 13,
+            "xml_name": "Battery Bum",
+            "anm2path": "006.013_Battery Bum.anm2",
+            "name_zh": "电池乞丐",
+            "mechanics": "碰撞消耗 1 硬币，按概率给主动道具充能 1~3 格，或掉落电池、Battery Bum 物品池道具、饰品；给出道具或饰品后消失；可被炸毁。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          },
+          "isaac_secret": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 14,
+            "xml_name": "Isaac (secret)",
+            "anm2path": "006.014_Isaac.anm2",
+            "name_zh": "隐藏以撒（Isaac (secret)）",
+            "mechanics": "本地 entities2.xml 的 EntityType 6 Variant 14 隐藏特殊变体（anm2 006.014_Isaac.anm2）；wiki 机器/乞丐页面无独立玩法条目。实机 probe 中可见，玩家触碰后实体消失；为覆盖 EntityType 6 全部 Variant 保留。",
+            "wiki_pages": []
+          },
+          "hell_game": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 15,
+            "xml_name": "Hell Game",
+            "anm2path": "006.015_Hell Game.anm2",
+            "name_zh": "地狱游戏",
+            "mechanics": "碰撞按 Devil Beggar 规则消耗生命开始三选一猜壳小游戏：猜中获得黑心、蓝蜘蛛、炸弹、钥匙、硬币、卡牌或 Devil 物品池道具；失败生成蜘蛛；可被炸毁并生成蜘蛛。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          },
+          "crane_game": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 16,
+            "xml_name": "Crane Game",
+            "anm2path": "006.016_Crane Game.anm2",
+            "name_zh": "抓娃娃机",
+            "mechanics": "碰撞消耗 5 硬币启动抓取，机器中央展示一个物品；有 25% 概率成功并在底座生成该物品，给出 3 次奖品后爆炸；可被炸毁掉落拾取物。",
+            "wiki_pages": [
+              "Machines"
+            ]
+          },
+          "confessional": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 17,
+            "xml_name": "Confessional",
+            "anm2path": "006.017_Confessional.anm2",
+            "name_zh": "告解室",
+            "mechanics": "碰撞按 Blood Donation Machine 规则扣血，按概率获得魂心/永恒心、移除碎心或诅咒、提升本层天使房概率，或爆炸给出 Angel 物品/Redemption；可被炸毁。",
+            "wiki_pages": [
+              "Machines"
+            ]
+          },
+          "rotten_beggar": {
+            "entity_type": 6,
+            "entity_type_enum": "ENTITY_SLOT",
+            "variant": 18,
+            "xml_name": "Rotten Beggar",
+            "anm2path": "006.018_Rotten Beggar.anm2",
+            "name_zh": "腐烂乞丐",
+            "mechanics": "碰撞消耗 1 硬币，按概率生成蓝苍蝇/蓝蜘蛛，或掉落腐心、骨心、相关饰品、Rotten Beggar 物品池道具；给出道具后消失；可被炸毁并生成小蛆虫。",
+            "wiki_pages": [
+              "Beggar"
+            ]
+          }
+        },
+        "all_variants_require_case_coverage": true
+      }
+    },
+    "interactable_category_boundary_rule": {
+      "description": "interactables 是非障碍可交互实体（机器/乞丐/小游戏等）的专属输出字段：不重复进入 enemies、obstacles、pickups、pedestal_items、chests 或 room.entrances。Crane Game 内部展示的奖品在仍位于机器内时属于机器本体画面，不单独输出为 pedestal_items；支付成功后独立生成的 pedestal 物品再按 pedestal_items 输出。被破坏/消耗后不再出现在 interactables 数组中。",
+      "rule": {
+        "exclusive_from": [
+          "enemies",
+          "obstacles",
+          "pickups",
+          "pedestal_items",
+          "chests",
+          "room.entrances"
+        ],
+        "crane_game_internal_item_not_separate_pedestal": true,
+        "destroyed_entity_removed_from_array": true,
+        "revive_machine_not_in_v1_7_9b": true
+      }
     }
   }
 }

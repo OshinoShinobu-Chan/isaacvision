@@ -162,6 +162,6 @@ uv run python scripts/isaac_instance.py stop smoke
 ## 6. 目录与版本说明
 
 - 游戏版本：The Binding of Isaac: Repentance `v1.7.9b`（AppID 250900）。
-- 模型输出 schema：`schema_version = 0.8`（见 `docs/model_output.md`、`schema/model_output.schema.json`）。
+- 模型输出 schema：`schema_version = 0.9`（见 `docs/model_output.md`、`schema/model_output.schema.json`）。
 - 本指南对应的 Git 仓库内容以当前分支最新提交为准；运行环境包与全解锁模板的校验信息见 `runs/templates/full_unlock/manifest.json`。
 - 迁移完成后，后续实现/采集步骤按仓库内设计计划继续进行。

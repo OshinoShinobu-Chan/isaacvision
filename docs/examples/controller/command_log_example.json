@@ -1,7 +1,7 @@
 {
   "log_version": 1,
   "protocol": "isaacvision.controller/1",
-  "schema_target": "0.8",
+  "schema_target": "0.9",
   "instance": "controller_demo",
   "mod_version": "0.1.0",
   "mod_session": 2371999066,

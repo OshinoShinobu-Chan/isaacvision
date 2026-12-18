@@ -6,13 +6,13 @@
 -- Isaac.DebugString; dataset/observer/ (transport.py) extracts them from the game log.
 --
 -- Export protocol: docs/observer_export.md
--- Target model schema: schema_version 0.8
+-- Target model schema: schema_version 0.9
 
 local mod = RegisterMod("IsaacVision Observer", 1)
 
 local PROTO = "isaacvision.observer/1"
 local MOD_VERSION = "0.1.0"
-local SCHEMA_TARGET = "0.8"
+local SCHEMA_TARGET = "0.9"
 
 local SESSION_ID = 0
 pcall(function() SESSION_ID = math.floor(Isaac.GetTime()) end)
@@ -251,6 +251,7 @@ local function entity_kind(e, entity_type, is_enemy)
   if entity_type == 3 then return "familiar" end
   if entity_type == 4 then return "bomb" end
   if entity_type == 5 then return "pickup" end
+  if entity_type == 6 then return "interactable" end
   if entity_type == 7 then return "laser" end
   if entity_type == 8 then return "knife" end
   if entity_type == 9 then return "projectile" end

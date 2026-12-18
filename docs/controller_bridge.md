@@ -3,7 +3,7 @@
 本文件描述 `dataset/controller_mod/` 的批量场景操纵能力、数据传输协议、状态交叉校验与 `dataset/controller/` 工具接口。
 
 - 协议：`isaacvision.controller/1`
-- 目标模型输出：`schema_version = 0.8`（`schema/model_output.schema.json`）
+- 目标模型输出：`schema_version = 0.9`（`schema/model_output.schema.json`）
 - 能力清单（权威配置）：`dataset/controller/capabilities.json`
 - 实现：
   - 游戏内 mod：`dataset/controller_mod/main.lua`、`ivops.lua`、`ivjson.lua`、`metadata.xml`
@@ -77,7 +77,7 @@ ready JSON：
   "kind": "ready",
   "session": 2371999066,
   "mod_version": "0.1.0",
-  "schema_target": "0.8",
+  "schema_target": "0.9",
   "frame": 60,
   "time_ms": 2371999166,
   "next_seq": 1,
@@ -122,7 +122,7 @@ ready JSON：
 | `ping` | 连通性检测 | 无 | 响应 `pong=true` |
 | `capabilities` | 返回运行中 mod 的实际操作白名单 | 无 | 与 `capabilities.json` 操作集合一致 |
 | `scene.clear` | 按类别清理房间实体/网格障碍，保留玩家与墙/门 | 可选 `categories` ∈ `enemies/pickups/bullets/effects/familiars/bombs/grid/other`；省略=清理全部 8 类；显式传入不能为空或重复 | 后快照中对应类别计数为 0（`grid` 仅允许墙/门） |
-| `spawn_entity` | 原生 `Isaac.Spawn` 生成实体 | `type` 2~1000（禁玩家 1），`variant/subtype`，世界坐标 `x/y`（必须在房间内），可选 `velocity_x/y` | 通过 `ptr_hash` 找到实体；类型/变体/子类型一致；位置在容差内（瞬态实体过期时记录说明） |
+| `spawn_entity` | 原生 `Isaac.Spawn` 生成实体（含可交互实体 `EntityType 6`） | `type` 2~1000（禁玩家 1），`variant/subtype`，世界坐标 `x/y`（必须在房间内），可选 `velocity_x/y` | 通过 `ptr_hash` 找到实体；类型/变体/子类型一致；位置在容差内（瞬态实体过期时记录说明） |
 | `remove_entity` | 按 `ptr_hash` 精确移除实体 | `ptr_hash` | 后快照中不存在或 `exists=false` |
 | `spawn_grid_entity` | 在空格子生成网格实体（含下层入口 `GRID_TRAPDOOR=17` 与地下室入口 `GRID_STAIRS=18`） | `grid_index`、`type` 1~30、`variant`、`seed`（0 自动生成非零种子）、`var_data`；格子必须为空 | 后快照包含该 `grid_index`，类型与 mod 实际返回一致（引擎可能规范化变体） |
 | `remove_grid_entity` | 移除指定格子的非墙/非门网格 | `grid_index`；墙(15)/门(16) 拒绝 | 后快照中该 `grid_index` 消失 |
@@ -193,7 +193,7 @@ mod 端还会把未预期异常包装为 `E_INTERNAL`；宿主在客户端先按
 {
   "log_version": 1,
   "protocol": "isaacvision.controller/1",
-  "schema_target": "0.8",
+  "schema_target": "0.9",
   "instance": "controller_demo",
   "mod_version": "0.1.0",
   "mod_session": 2371999066,

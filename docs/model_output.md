@@ -1,6 +1,6 @@
 # 模型输出结构（Model Output）
 
-- 版本：`schema_version = 0.8`
+- 版本：`schema_version = 0.9`
 - 对应 JSON Schema：`schema/model_output.schema.json`
 - 目标游戏版本：《以撒的结合：忏悔》v1.7.9b（The Binding of Isaac: Repentance）
 - 用途：视觉模型根据游戏画面输出的结构化局面信息，供后端决策模型推理使用。
@@ -9,7 +9,7 @@
 ## 一、公共约定
 
 - **坐标系**：所有 `x`、`y` 都是 `[0, 1]` 的浮点数，相对**整张输入画面**，左上角为原点，`x` 向右、`y` 向下，与分辨率无关。
-- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；入口、敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕与地面水迹 `creeps` 给出可见范围中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）；敌人给出中心点 `x`/`y` 和归一化碰撞箱矩形 `hitbox`（包含 `x_min`/`y_min`/`x_max`/`y_max`，轴对齐矩形）。
+- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；入口、可交互实体、敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕与地面水迹 `creeps` 给出可见范围中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）；敌人给出中心点 `x`/`y` 和归一化碰撞箱矩形 `hitbox`（包含 `x_min`/`y_min`/`x_max`/`y_max`，轴对齐矩形）。
 - **缺省值**：
   - 识别不到的标量/子类型填 `null`；
   - 无内容填 `[]`；
@@ -29,7 +29,7 @@
 
 ```json
 {
-  "schema_version": "0.8",
+  "schema_version": "0.9",
   "game_state": "in_game",
 
   "active_items": [
@@ -75,6 +75,11 @@
 
   "obstacles": [
     {"type_change": "unchanged", "type": null, "x": 0.18, "y": 0.22}
+  ],
+
+  "interactables": [
+    {"type": "blood_donation_machine", "x": 0.80, "y": 0.52},
+    {"type": "beggar", "x": 0.14, "y": 0.62}
   ],
 
   "creeps": [
@@ -236,6 +241,7 @@ Found HUD 不显示时整体为 `null`。
 - 坐标均为相对整张输入画面的 `[0, 1]` 归一化坐标，轴对齐矩形 `x_min ≤ x ≤ x_max`、`y_min ≤ y ≤ y_max`；中心点 `x`/`y` 与碰撞箱中心一致。
 - 碰撞箱矩形由实际碰撞范围给出（非固定大小档位枚举）；小体型精英（Small）视觉和碰撞箱都缩小 50%；大体型精英（Large）只是视觉放大 50%，碰撞箱不变。
 - 被魅惑的敌人不会造成伤害，但仍属于 `enemies` 数组，正常输出位置、碰撞箱和 `charmed=true`。
+- 机器、乞丐、猜壳/抓娃娃小游戏等非敌方可交互实体不放入 `enemies`，统一由 `interactables` 输出（见第 11 节）。
 - 无敌人时输出 `[]`。
 
 ### 8. `familiars` 角色跟班
@@ -286,7 +292,7 @@ Found HUD 不显示时整体为 `null`。
 
 障碍物类型种类多且变体外观相近，但房间生成后类型固定、不快速变化；仅在新房间、被破坏/熄灭/解锁、或新生成时变化。单个障碍物消失（被炸毁、熄灭等）表现为不再出现在数组中；可伸缩地刺、可移动 TNT、传送点等的位置变化由坐标处理，类型通常保持 `unchanged`。
 
-> 引擎机制说明：`obstacles[].type` 是**视觉/语义分类**，不是单一引擎枚举。游戏中障碍物分散在 `GridEntityType`（如岩石 `GRID_ROCK*`、坑 `GRID_PIT`、地刺 `GRID_SPIKES*`、TNT、大便、锁、压力板、雕像、传送点 `GRID_TELEPORTER`、柱子等）、`EntityType`（如火堆 `ENTITY_FIREPLACE=33`、可移动 TNT `ENTITY_MOVABLE_TNT=292`）和 `EffectVariant`（如碎土块 `DIRT_PATCH=116`）中；需维护 `(实体/网格类型 + Variant/SubType) -> schema type` 映射表。下层入口与地下室入口不放在 `obstacles` 中，由 `room.entrances` 单独直接识别输出。当前结构只输出类型与位置，未单独建模地刺伸缩、传送点激活、钥匙方块上锁等内部状态。
+> 引擎机制说明：`obstacles[].type` 是**视觉/语义分类**，不是单一引擎枚举。游戏中障碍物分散在 `GridEntityType`（如岩石 `GRID_ROCK*`、坑 `GRID_PIT`、地刺 `GRID_SPIKES*`、TNT、大便、锁、压力板、雕像、传送点 `GRID_TELEPORTER`、柱子等）、`EntityType`（如火堆 `ENTITY_FIREPLACE=33`、可移动 TNT `ENTITY_MOVABLE_TNT=292`）和 `EffectVariant`（如碎土块 `DIRT_PATCH=116`）中；需维护 `(实体/网格类型 + Variant/SubType) -> schema type` 映射表。下层入口与地下室入口不放在 `obstacles` 中，由 `room.entrances` 单独直接识别输出；机器、乞丐、猜壳/抓娃娃小游戏等非障碍可交互实体（引擎 `EntityType.ENTITY_SLOT=6`）也不放在 `obstacles` 中，由 `interactables` 输出（见第 11 节）。当前结构只输出类型与位置，未单独建模地刺伸缩、传送点激活、钥匙方块上锁等内部状态。
 
 **`obstacles[].type` 详细列表（Repentance）：**
 
@@ -373,9 +379,46 @@ Found HUD 不显示时整体为 `null`。
 - 楼层/背景主题不是本字段内容：本字段只识别当前房间内的入口对象，不输出所在楼层；但不同形状下层入口是必须覆盖的 case（见 catalog 与数据集计划）。
 - 类型兼容：`type=downstairs` 时 `shape` 取前 10 项（不能是 `ladder`）；`type=crawlspace` 时 `shape` 必须为 `ladder`。
 
-### 11. 掉落物 `pickups`、收藏品 `pedestal_items`、持有物品 `held_items` 与宝箱 `chests`
+### 11. `interactables` 可交互实体（机器 / 乞丐 / 小游戏等）
 
-#### 11.1 `pickups`（非宝箱拾取物）
+数组，每项 `{"type": 枚举, "x": float, "y": float}`，表示当前房间可见的、非障碍、非拾取物/宝箱/门/入口的可交互实体（机器、乞丐、猜壳/抓娃娃小游戏及隐藏变体）。`type` 与可见中心坐标由**主视觉模型每帧直接识别输出**，不使用 `type_change` 缓存；无此类实体时输出 `[]`。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `type` | enum | 可交互实体类型，对应引擎 `EntityType.ENTITY_SLOT=6` 的 18 个 Variant（见下表） |
+| `x` | float | 可交互实体可见中心点归一化 x（相对整张输入画面） |
+| `y` | float | 可交互实体可见中心点归一化 y（相对整张输入画面） |
+
+**`interactables[].type` 枚举（v1.7.9b 全 18 个 `EntityType.ENTITY_SLOT=6` Variant）：**
+
+| 枚举值 | 中文名 | 引擎依据（EntityType 6 Variant / 动画） | 交互机制（wiki 与本地源码核对） |
+|---|---|---|---|
+| `slot_machine` | 老虎机 | 6.1 / `006.001_Slot Machine.anm2` | 碰撞消耗 1 硬币转动老虎机，概率给出炸弹/钥匙/心/药丸/硬币/苍蝇等奖励（也可能无奖励或自毁）；被爆炸破坏时掉落奖励；常见于 Arcade、Secret Room 等，可由 X-Wheel of Fortune 生成。 |
+| `blood_donation_machine` | 献血机 | 6.2 / `006.002_Blood Donation Machine.anm2` | 碰撞扣除半颗心（Womb 及之后楼层扣除一整颗心），概率给出 1~2 枚硬币（Hard 模式 1 枚）或稀有 Child's Heart；每次捐献有概率爆炸并给出 Blood Bag/IV Bag；可用炸弹炸毁。 |
+| `fortune_telling_machine` | 算命机 | 6.3 / `006.003_Fortune Telling Machine.anm2` | 碰撞消耗 1 硬币，显示占卜文本/特殊种子，或概率掉落饰品、魂心、卡牌/符文、Crystal Ball；有概率自毁或被炸毁。 |
+| `beggar` | 普通乞丐 | 6.4 / `006.004_Beggar.anm2` | 碰撞消耗 1 硬币，概率掉落心、炸弹、钥匙、卡牌、食物类道具或 Beggar 物品池道具；给出道具后消失；可被炸毁。 |
+| `devil_beggar` | 恶魔乞丐 | 6.5 / `006.005_Devil Beggar.anm2` | 碰撞消耗半颗心（Chapter 4 及之后消耗一整颗心），概率掉落药丸、卡牌、饰品或 Devil Beggar 物品池道具；给出道具后消失；可被炸毁并生成蜘蛛。 |
+| `shell_game` | 壳牌游戏 | 6.6 / `006.006_Shell Game.anm2` | 碰撞消耗 1 硬币开始三选一猜壳小游戏：猜中获得对应拾取物（含 Skatole），失败生成 Attack Fly；Skatole 给出后消失。 |
+| `key_master` | 钥匙大师 | 6.7 / `006.007_Key Master.anm2` | 碰撞消耗 1 钥匙，概率掉落随机宝箱、Paper Clip 或 Key Master 物品池道具；给出道具或 Paper Clip 后消失；可被炸毁。 |
+| `donation_machine` | 捐款机 / 存款机 | 6.8 / `006.008_DonationMachine.anm2` | 碰撞消耗 1 硬币并持久累计商店捐款，可能卡机（本局后续捐款机也会卡住）并推动商店升级/解锁；累计达到 1000 时爆炸重置；可被炸毁并掉落硬币、减少累计。 |
+| `bomb_bum` | 炸弹乞丐 | 6.9 / `006.009_Bomb Bum.anm2` | 碰撞消耗 1 炸弹，概率掉落 1~3 硬币、心或 Bomb Bum 物品池道具；给出道具后消失；免疫普通炸弹，被炸时会生成若干 Troll Bomb（特殊处决伤害除外）。 |
+| `shop_restock_machine` | 商店补货机 | 6.10 / `006.010_RestockMachine.anm2` | 碰撞消耗 1 硬币：在商店/Black Market 中重抽在售物品与拾取物并补满空货架，其他房间重抽房内物品；连续触发后可能损坏，可被炸毁。 |
+| `greed_donation_machine` | Greed 捐款机 | 6.11 / `006.011_GreedDonationMachine.anm2` | 碰撞消耗 1 硬币并持久累计 Greed/Greedier 捐款（卡机概率按角色累计）；累计达到 1000 时爆炸；出现在 Greed/Greedier 的 Ultra Greed 战后。 |
+| `moms_dressing_table` | 妈妈的梳妆台 | 6.12 / `006.012_MomDressingTable.anm2` | 碰撞随机改变角色外观（仅显示少量道具外观）；被爆炸破坏后掉落 1~4 药丸，1% 概率给出 Mom's 系列道具。 |
+| `battery_bum` | 电池乞丐 | 6.13 / `006.013_Battery Bum.anm2` | 碰撞消耗 1 硬币，概率给主动道具充能 1~3 格，或掉落电池、Battery Bum 物品池道具、饰品；给出道具或饰品后消失；可被炸毁。 |
+| `isaac_secret` | 隐藏以撒（Isaac (secret)） | 6.14 / `006.014_Isaac.anm2` | 本地 `entities2.xml` 的 EntityType 6 Variant 14 隐藏特殊变体；wiki 机器/乞丐页面无独立玩法条目。实机 probe 中可见，玩家触碰后实体消失；为覆盖 EntityType 6 全部 Variant 保留。 |
+| `hell_game` | 地狱游戏 | 6.15 / `006.015_Hell Game.anm2` | 碰撞按 Devil Beggar 规则消耗生命开始三选一猜壳小游戏：猜中获得黑心、蓝蜘蛛、炸弹、钥匙、硬币、卡牌或 Devil 物品池道具；失败生成蜘蛛；可被炸毁并生成蜘蛛。 |
+| `crane_game` | 抓娃娃机 | 6.16 / `006.016_Crane Game.anm2` | 碰撞消耗 5 硬币启动抓取，机器中央展示一个物品；有 25% 概率成功并在底座生成该物品，给出 3 次奖品后爆炸；可被炸毁掉落拾取物。 |
+| `confessional` | 告解室 | 6.17 / `006.017_Confessional.anm2` | 碰撞按 Blood Donation Machine 规则扣血，概率获得魂心/永恒心、移除碎心或诅咒、提升本层天使房概率，或爆炸给出 Angel 物品/Redemption；可被炸毁。 |
+| `rotten_beggar` | 腐烂乞丐 | 6.18 / `006.018_Rotten Beggar.anm2` | 碰撞消耗 1 硬币，概率生成蓝苍蝇/蓝蜘蛛，或掉落腐心、骨心、相关饰品、Rotten Beggar 物品池道具；给出道具后消失；可被炸毁并生成小蛆虫。 |
+
+- 引擎对应：全部为 `EntityType.ENTITY_SLOT = 6` 的 Variant 1~18（`EntityType` 枚举、`entities2.xml` 及反编译 `FUN_00639870` 的 slot 分支）。当前目标版本 v1.7.9b 本地数据不存在 Repentance+ 的 Revive Machine（variant 19）；`isaac_secret` 为本地资源保留的隐藏特殊变体，不属于常规机器/乞丐玩法，但为保证 `EntityType=6` 全部 Variant 不遗漏一并纳入。
+- **不重不漏边界**：`interactables` 不重复写入 `enemies`、`obstacles`、`pickups`、`pedestal_items`、`chests` 或 `room.entrances`；被破坏/消耗/消失后从数组移除。Crane Game 内部展示的奖品在仍位于机器内时不单独输出为 `pedestal_items`；支付成功并生成独立底座物品后再按 `pedestal_items` 输出。
+- 当前仅输出类型与位置，不建模卡机、损坏、已使用次数、支付进度等内部状态；状态变化体现为实体外观仍存在时类型不变，或消失/被替换后数组项移除/类型变化。
+
+### 12. 掉落物 `pickups`、收藏品 `pedestal_items`、持有物品 `held_items` 与宝箱 `chests`
+
+#### 12.1 `pickups`（非宝箱拾取物）
 
 每项：`{"category": 大类, "subtype": 子类型或 null, "detail": 具体名称/编号或 null, "detail_change": 变化状态或 null, "x": float, "y": float}`。
 
@@ -401,7 +444,7 @@ Found HUD 不显示时整体为 `null`。
 - 四类物品具体种类繁多、480p 下图标小且相似；主模型只需定位并判断是否出现/变化。掉落物被拾取后从数组移除，上层清理对应缓存。
 - 引擎枚举映射：`heart` = `HeartSubType` 12 项；`coin` = `CoinSubType` 7 项；`key` = `KeySubType` 4 项（`key_ring` 对应 `KEY_DOUBLEPACK`）；`battery` = `BatterySubType` 4 项（`lil_battery` 对应 `BATTERY_NORMAL`）；`bag` = `SackSubType` 2 项（`grab_bag` 对应 `SACK_NORMAL`）；`bomb` 的 7 个常规子类型对应 `BombSubType` 1~7，`throwable_bomb` 实际为独立 `PickupVariant.PICKUP_THROWABLEBOMB=41`；`poop` 为 `PickupVariant.PICKUP_POOP=42`。
 
-#### 11.2 `chests`
+#### 12.2 `chests`
 
 每项 `{"type_change": 变化状态, "type": 枚举|null, "x": float, "y": float}`。`type_change` 由主视觉模型输出；`type` 在主视觉模型输出时为 `null`，变化时由专门识别模型回填，未变化时由上层缓存回填。仅输出当前可见的**未打开**宝箱；引擎 `ChestSubType` 的 `OPENED=0` / `CLOSED=1` 状态不进入本数组（已打开箱子不输出）。wiki「Chests」列出的箱子类型：
 
@@ -423,7 +466,7 @@ Found HUD 不显示时整体为 `null`。
 
 > 注：wiki 页面正文说“十一种箱子”，但页面实际列出以上 12 个标题（含 `Mom's Chest`），这里按页面标题保留并额外补入引擎 `PICKUP_BIGCHEST=340`。
 
-#### 11.3 `pedestal_items`（底座/地面收藏品道具）
+#### 12.3 `pedestal_items`（底座/地面收藏品道具）
 
 数组，每项 `{"x": float, "y": float, "item_change": 变化状态, "item_id": int|null}`。表示场景中可见的、尚未拾取的收藏品道具展示（引擎 `PickupVariant.PICKUP_COLLECTIBLE=100`，含底座道具、商店/恶魔/天使交易展示等），与普通掉落物 `pickups` 区分。
 
@@ -431,7 +474,7 @@ Found HUD 不显示时整体为 `null`。
 - `item_id`：道具编号（Collectible ID）。主视觉模型置 `null`；`changed`/`appeared`/`unknown` 时由专门识别模型回填，`unchanged` 时由上层缓存回填。
 - 道具被拾取/消失后从数组移除，由上层清理缓存。
 
-#### 11.4 `held_items`（角色持有的饰品/卡牌/药丸/符文）
+#### 12.4 `held_items`（角色持有的饰品/卡牌/药丸/符文）
 
 数组，每项 `{"category": 类别, "slot": int, "detail_change": 变化状态, "detail": string|null}`。表示 HUD 上角色当前持有的饰品、卡牌、符文/魂石、药丸（区别于 `pickups` 中的地面掉落物，也区别于 `active_items` 的口袋主动道具）。
 
@@ -441,7 +484,7 @@ Found HUD 不显示时整体为 `null`。
 - `detail`：具体身份。`card`/`rune` 记录 `Card` 枚举 ID 或名称；`pill` 记录 `PillColor`（颜色外观）编号/描述或已鉴定名称（引擎效果为 `PillEffect`，外观识别通常只能先拿 `PillColor`）；`trinket` 记录 `TrinketType` 枚举 ID 或名称。主视觉模型置 `null`；变化时由专门识别模型回填，未变化时由上层缓存回填。
 - 被使用/丢弃后从数组移除；同一类别有多件时由 `slot` 区分。
 
-### 12. `room` 当前房间
+### 13. `room` 当前房间
 
 ```json
 "room": {
@@ -452,7 +495,7 @@ Found HUD 不显示时整体为 `null`。
 }
 ```
 
-#### 12.1 `shape` 房间形状
+#### 13.1 `shape` 房间形状
 
 灰机 wiki「房间」的「房间尺寸」表（Repentance）：
 
@@ -474,7 +517,7 @@ Found HUD 不显示时整体为 `null`。
 
 > 注：引擎 `RoomShape` 只有 12 个值（上表前 12 行）；`closet_tiny` 是特殊布局的视觉分类，不是独立 `RoomShape` 枚举。灰机 wiki 房间页正文另写的“普通大小 15 格长×9 格宽”与表格 13×7 口径不一致（可能一个含墙体一个不含）。
 
-#### 12.2 `doors[]`
+#### 13.2 `doors[]`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -529,7 +572,7 @@ Found HUD 不显示时整体为 `null`。
 
 > 说明：表中引擎房间类型/贴图名为反编译与游戏资源核对结果；最终渲染仍可能受楼层主题、事件状态和叠加贴图影响，数据标注阶段需按实际游戏状态做映射。
 
-#### 12.3 `entrances[]`
+#### 13.3 `entrances[]`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -539,7 +582,7 @@ Found HUD 不显示时整体为 `null`。
 
 `room.entrances` 是主视觉模型直接识别的逐帧输出（不走 `type_change` 缓存），与 `obstacles[].type` 中的障碍物身份分类分离。引擎对应关系：多数 `downstairs` 形状对应 `GridEntityType.GRID_TRAPDOOR=17`（具体动画/贴图见 10.1 表），`light_beam` 对应 `EntityEffect 1000.39`（`HEAVEN_LIGHT_DOOR`），`crawlspace` 对应 `GridEntityType.GRID_STAIRS=18`；实机验证从 `GRID_STAIRS` 入口进入后当前房间变为 `ROOM_DUNGEON=16`（`ROOM_DUNGEON_IDX=-4`）的 Crawl Space 夹层。
 
-### 13. `creeps` 地面水迹（Creep）
+### 14. `creeps` 地面水迹（Creep）
 
 数组，每项 `{"x": float, "y": float, "x_min": float, "y_min": float, "x_max": float, "y_max": float}`。表示当前画面中地面上的各种水迹/液体水迹（Creep）。不区分颜色、类型或来源，每片视觉上连续的水迹输出一条，`x`/`y` 为其可见范围中心点，`x_min`/`y_min`/`x_max`/`y_max` 为其可见范围轴对齐包围盒（相对整张画面归一化 `[0,1]`）；无 水迹时输出 `[]`。水迹为动态地面效果，不参与 `*_change` 身份变化检测，由主视觉模型每帧直接输出。
 
@@ -554,6 +597,6 @@ Found HUD 不显示时整体为 `null`。
 
 ## 五、游戏机制信息来源
 
-- 本地反编译产物：`runs/decompiled/`（基于 v1.7.9b `runs/game/isaac-ng.exe`，含伪代码、字符串表；重点核对 `FUN_006dda40` 门渲染、`FUN_006eea50` 下层活板门形状/贴图选择（`FUN_0071b600`、`FUN_00718ae0`）、`FUN_008f98b0` 血量 HUD、`FUN_00908710` Found HUD 数值格式、`FUN_005ed040` 水迹归属判定等）以及游戏随附 Lua 枚举/脚本 `runs/game/resources/scripts/enums.lua`。
+- 本地反编译产物：`runs/decompiled/`（基于 v1.7.9b `runs/game/isaac-ng.exe`，含伪代码、字符串表；重点核对 `FUN_006dda40` 门渲染、`FUN_006eea50` 下层活板门形状/贴图选择（`FUN_0071b600`、`FUN_00718ae0`）、`FUN_00639870` Entity_Slot（EntityType 6）全部 Variant 分支、`FUN_008f98b0` 血量 HUD、`FUN_00908710` Found HUD 数值格式、`FUN_005ed040` 水迹归属判定等）以及游戏随附 Lua 枚举/脚本 `runs/game/resources/scripts/enums.lua`。
 - 灰机 wiki「以撒的结合中文维基」：房间、障碍物、掉落物、属性、恶魔房、天使房、水迹等页面（直连受 Cloudflare 限制，使用 Wayback Machine 快照，含 2026 年快照）。
-- 官方英文 wiki（bindingofisaacrebirth.wiki.gg）：Attributes、Health、HUD、Active item、Hearts、Chests、Coins、Bombs、Keys、Batteries、Grab Bag、Obstacles 子页面（Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter）、Champions、Death、Isaac's Last Will、Endings 等页面（当前 Repentance 内容）。
+- 官方英文 wiki（bindingofisaacrebirth.wiki.gg）：Attributes、Health、HUD、Active item、Hearts、Chests、Coins、Bombs、Keys、Batteries、Grab Bag、Obstacles 子页面（Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter）、Machines（Slot Machine、Fortune Telling Machine、Blood Donation Machine、Shop Restock Machine、Mom's Dressing Table、Crane Game、Confessional、Donation Machine、Greed Donation Machine）、Beggar（Beggar、Devil Beggar、Key Master、Bomb Bum、Battery Bum、Rotten Beggar、Shell Game、Hell Game）、Donation Machine、Greed Donation Machine、Champions、Death、Isaac's Last Will、Endings 等页面（当前 Repentance 内容；Revive Machine 标注为 Repentance+，不在 v1.7.9b 目标范围）。

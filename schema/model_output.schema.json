@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://isaacvision.local/schema/model_output.schema.json",
   "title": "IsaacVision Model Output",
-  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.8）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。本版基于 v1.7.9b 反编译机制，包含敌人碰撞箱矩形、敌人魅惑状态、角色跟班位置（familiars）、仅输出范围的水迹（creeps）以及带形状枚举的下层入口/地下室入口（room.entrances[].shape，覆盖不同楼层最终 Boss 的下一层入口形状）。",
+  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.9）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。本版基于 v1.7.9b 反编译机制，包含敌人碰撞箱矩形、敌人魅惑状态、角色跟班位置（familiars）、仅输出范围的水迹（creeps）、带形状枚举的下层入口/地下室入口（room.entrances[].shape，覆盖不同楼层最终 Boss 的下一层入口形状）以及非障碍可交互实体（interactables，覆盖 EntityType.ENTITY_SLOT=6 的全部机器/乞丐/小游戏等 Variant）。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,6 +17,7 @@
     "familiars",
     "bullets",
     "obstacles",
+    "interactables",
     "creeps",
     "pickups",
     "pedestal_items",
@@ -286,7 +287,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.8"
+      "const": "0.9"
     },
     "game_state": {
       "type": "string",
@@ -400,7 +401,7 @@
     },
     "enemies": {
       "type": "array",
-      "description": "敌人列表。每项包含可见实体中心点与归一化轴对齐碰撞箱矩形 hitbox；无敌人时输出 []。",
+      "description": "敌人列表。每项包含可见实体中心点与归一化轴对齐碰撞箱矩形 hitbox；无敌人时输出 []。机器、乞丐、小游戏等非敌方可交互实体不放入 enemies，由 interactables 输出。",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -464,6 +465,7 @@
     },
     "obstacles": {
       "type": "array",
+      "description": "当前房间的障碍物（实体障碍 + 地形）。机器、乞丐、小游戏等非障碍可交互实体不放入 obstacles，由 interactables 输出；下层入口/地下室入口不放入 obstacles，由 room.entrances 输出。",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -528,6 +530,43 @@
           },
           "x": { "$ref": "#/definitions/unit" },
           "y": { "$ref": "#/definitions/unit" }
+        }
+      }
+    },
+    "interactables": {
+      "type": "array",
+      "description": "当前房间可见的非障碍可交互实体（机器、乞丐、猜壳/抓娃娃小游戏等；对应引擎 EntityType.ENTITY_SLOT=6 的 18 个 Variant）。主视觉模型每帧直接输出 type 与可见中心坐标，不使用 *_change 缓存；无此类实体时输出 []。不得与 enemies/obstacles/pickups/pedestal_items/chests/room.entrances 重复输出；Crane Game 内部展示的奖品在仍位于机器内时不单独输出为 pedestal_items。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "x", "y"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "slot_machine",
+              "blood_donation_machine",
+              "fortune_telling_machine",
+              "beggar",
+              "devil_beggar",
+              "shell_game",
+              "key_master",
+              "donation_machine",
+              "bomb_bum",
+              "shop_restock_machine",
+              "greed_donation_machine",
+              "moms_dressing_table",
+              "battery_bum",
+              "isaac_secret",
+              "hell_game",
+              "crane_game",
+              "confessional",
+              "rotten_beggar"
+            ],
+            "description": "可交互实体类型，直接对应 EntityType.ENTITY_SLOT=6 的 Variant：slot_machine=1 老虎机；blood_donation_machine=2 献血机；fortune_telling_machine=3 算命机；beggar=4 普通乞丐；devil_beggar=5 恶魔乞丐；shell_game=6 壳牌游戏；key_master=7 钥匙大师；donation_machine=8 捐款机/存款机；bomb_bum=9 炸弹乞丐；shop_restock_machine=10 商店补货机；greed_donation_machine=11 Greed 捐款机；moms_dressing_table=12 妈妈的梳妆台；battery_bum=13 电池乞丐；isaac_secret=14 隐藏变体 Isaac (secret)；hell_game=15 地狱游戏；crane_game=16 抓娃娃机；confessional=17 告解室；rotten_beggar=18 腐烂乞丐。"
+          },
+          "x": { "$ref": "#/definitions/unit", "description": "可交互实体可见中心点归一化 x。" },
+          "y": { "$ref": "#/definitions/unit", "description": "可交互实体可见中心点归一化 y。" }
         }
       }
     },

@@ -39,6 +39,7 @@ IDENTITY_PRECONDITIONS = CONFIG["identity_preconditions"]
 ROOM_SHAPE_META = CONFIG["room_shape_meta"]
 ENEMY_PROTOTYPES = CONFIG["enemy_prototypes"]
 BULLET_GEOMETRIES = CONFIG["bullet_geometries"]
+INTERACTABLE_TYPES = CONFIG["interactable_types"]
 
 
 def _source_ref(*names: str) -> str:
@@ -292,6 +293,73 @@ def _schema_state_cases(sources: GameSources, schema: Dict[str, Any]) -> List[Di
                 "gameplay_trigger": entry["gameplay_trigger"],
                 "scene_context": entry["scene_context"],
                 "next_floor_entrance": shape != "corpse_big",
+            },
+            "world_entity",
+            "world_entity",
+            entry["constraints"],
+            entry["preconditions"],
+            _source_ref(*entry["source_refs"]),
+            notes=entry.get("notes"),
+        ))
+
+    interactable_types = INTERACTABLE_TYPES
+    schema_interactable_types = {
+        v for v in schema_enum_values(
+            schema, "properties.interactables.items.properties.type"
+        ) if v not in (None, "unknown")
+    }
+    config_interactable_types = {entry["type"] for entry in interactable_types}
+    if config_interactable_types != schema_interactable_types:
+        raise ValueError(
+            f"可交互实体 type 枚举与配置不一致: schema={sorted(schema_interactable_types)} "
+            f"config={sorted(config_interactable_types)}"
+        )
+    local_slot_variants = {
+        variant for (entity_id, variant) in sources.entities if entity_id == 6
+    }
+    config_slot_variants = {int(entry["variant"]) for entry in interactable_types}
+    if local_slot_variants != config_slot_variants:
+        raise ValueError(
+            f"entities2.xml EntityType=6 变体与配置不一致: local={sorted(local_slot_variants)} "
+            f"config={sorted(config_slot_variants)}"
+        )
+    for entry in interactable_types:
+        entity_attrs = sources.entities.get((6, int(entry["variant"])))
+        if entity_attrs is None:
+            raise ValueError(
+                f"entities2.xml 缺少可交互实体 id=6 variant={entry['variant']}"
+            )
+        if entity_attrs.get("name") != entry.get("xml_name"):
+            raise ValueError(
+                f"entities2.xml 可交互实体名称不一致 id=6 variant={entry['variant']}: "
+                f"xml={entity_attrs.get('name')!r} config={entry.get('xml_name')!r}"
+            )
+        if entity_attrs.get("anm2path") != entry.get("anm2path"):
+            raise ValueError(
+                f"entities2.xml 可交互实体动画不一致 id=6 variant={entry['variant']}: "
+                f"xml={entity_attrs.get('anm2path')!r} config={entry.get('anm2path')!r}"
+            )
+        case_id = entry["case_id"]
+        interactable_type = entry["type"]
+        cases.append(_make_case(
+            case_id,
+            "interactable_type",
+            int(entry.get("G", 40)),
+            interactable_type,
+            {
+                "field": "interactables[].type",
+                "type": interactable_type,
+                "name_zh": entry.get("name_zh"),
+                "entity_type": 6,
+                "entity_type_enum": entry.get("entity_type_enum", "ENTITY_SLOT"),
+                "variant": int(entry["variant"]),
+                "xml_name": entry.get("xml_name"),
+                "anm2path": entry.get("anm2path"),
+                "mechanics": entry.get("mechanics"),
+                "scene_context": entry.get("scene_context"),
+                "output_fields": ["type", "x", "y"],
+                "direct_output": True,
+                "wiki_pages": entry.get("wiki_pages", []),
             },
             "world_entity",
             "world_entity",

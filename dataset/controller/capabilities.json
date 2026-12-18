@@ -1,7 +1,7 @@
 {
   "protocol_version": "isaacvision.controller/1",
   "mod_version": "0.1.0",
-  "schema_target": "0.8",
+  "schema_target": "0.9",
   "transport": {
     "marker": "IVCMD",
     "version": "1",
@@ -122,7 +122,7 @@
       }
     },
     "spawn_entity": {
-      "summary": "用原生 Isaac.Spawn 在房间世界坐标生成一个实体（拾取物、敌人、跟班、弹幕、特效等）。",
+      "summary": "用原生 Isaac.Spawn 在房间世界坐标生成一个实体（拾取物、敌人、跟班、可交互实体 EntityType=6、弹幕、特效等）。",
       "mutating": true,
       "validation_rule": "spawn_entity",
       "args": {

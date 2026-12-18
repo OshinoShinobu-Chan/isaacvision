@@ -10,7 +10,7 @@
 -- reassembled by dataset/controller/transport.py from the game log.
 --
 -- Protocol doc: docs/controller_bridge.md
--- Target model schema: schema_version 0.8
+-- Target model schema: schema_version 0.9
 
 local json = require("ivjson")
 local ops = require("ivops")
@@ -19,7 +19,7 @@ local mod = RegisterMod("IsaacVision Controller", 1)
 
 local PROTO = "isaacvision.controller/1"
 local MOD_VERSION = "0.1.0"
-local SCHEMA_TARGET = "0.8"
+local SCHEMA_TARGET = "0.9"
 local BRIDGE_DIR = "bridge"
 local CHUNK_SIZE = 1800
 local READY_INTERVAL_FRAMES = 60

@@ -88,6 +88,8 @@ def _cases_for_path(
         return _case_value_map(by_cat["bullet_pierce"], lambda c: c["target_value"])
     if path == "properties.obstacles.items.properties.type":
         return _case_value_map(by_cat["obstacle_type"], lambda c: c["target_value"])
+    if path == "properties.interactables.items.properties.type":
+        return _case_value_map(by_cat["interactable_type"], lambda c: c["target_value"])
     if path == "properties.held_items.items.properties.category":
         return _case_value_map(by_cat["identity_held_item"], lambda c: c["target"]["category"])
     if path == "properties.chests.items.properties.type":
@@ -194,8 +196,8 @@ def validate_catalog_structure(catalog: Dict[str, Any]) -> List[str]:
     for key in required_top:
         if key not in catalog:
             errors.append(f"missing top-level field: {key}")
-    if catalog.get("schema_version") != "0.8":
-        errors.append("schema_version must be 0.8")
+    if catalog.get("schema_version") != "0.9":
+        errors.append("schema_version must be 0.9")
     if catalog.get("game_version") != "1.7.9b":
         errors.append("game_version must be 1.7.9b")
     constraints = catalog.get("constraints")

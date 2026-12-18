@@ -3,7 +3,7 @@
 本文件描述 `dataset/observer_mod/` 的只读运行时状态导出器、日志传输协议、JSON 结构，以及截图与状态帧的对齐接口。
 
 - 协议：`isaacvision.observer/1`
-- 目标模型输出：`schema_version = 0.8`（`schema/model_output.schema.json`）
+- 目标模型输出：`schema_version = 0.9`（`schema/model_output.schema.json`）
 - 状态导出 JSON Schema：`schema/observer_state.schema.json`
 - 实现：`dataset/observer_mod/main.lua`、`dataset/observer/`（CLI 与工具包：`transport.py`、`validation.py`、`align.py`、`replay.py`、`cli.py`）
 - 导出样例：`docs/examples/observer/observer_state_sample.json`、`docs/examples/observer/observer_alignment_sample.json`
@@ -56,7 +56,7 @@ uv run python -m dataset.observer collect \
 | 字段 | 说明 |
 |---|---|
 | `proto` | 固定 `"isaacvision.observer/1"` |
-| `mod_version` / `schema_target` | mod 版本 / 目标模型输出 schema `"0.8"` |
+| `mod_version` / `schema_target` | mod 版本 / 目标模型输出 schema `"0.9"` |
 | `session`, `export_seq`, `export_reason` | 会话 ID、快照序号、导出原因（`game_started` / `new_room` / `new_level` / `periodic`） |
 | `frame`, `isaac_frame`, `room_frame` | `Game():GetFrameCount()` / `Isaac.GetFrameCount()` / `Room:GetFrameCount()` |
 | `time_ms` | `Isaac.GetTime()` 毫秒时间戳（单调时钟，用于时间对齐） |
@@ -118,7 +118,7 @@ uv run python -m dataset.observer collect \
 - 身份/类型：`ptr_hash`、`index`、`type`、`variant`、`subtype`、`kind`、`spawner_type`、`spawner_variant`、`spawn_grid_index`；
 - 几何：`position` 投影、`velocity`、`size`、`size_multi`、`position_offset`、`sprite_offset`、`sprite_scale`、`sprite_rotation`、`flip_x`、`render_z_offset`、`depth_offset`；
 - 可见/状态：`visible`、`is_visible`、`dead`、`exists`、`is_enemy`、`is_active_enemy`、`is_charmed`、`is_friendly`、`is_boss`、`is_invincible`、`is_flying`、`has_full_health`、`hit_points`、`max_hit_points`、`collision_damage`、`entity_flags`、`grid_collision_class`、`entity_collision_class`、种子、颜色等；
-- `kind` 为原始分类提示（`pickup` / `tear` / `projectile` / `laser` / `knife` / `effect` / `enemy` / `npc` / `familiar` / `bomb` / `other`），用于快速索引；精确映射由标签阶段的类型/变体表决定。
+- `kind` 为原始分类提示（`pickup` / `tear` / `projectile` / `laser` / `knife` / `effect` / `enemy` / `npc` / `interactable` / `familiar` / `bomb` / `other`），用于快速索引；精确映射由标签阶段的类型/变体表决定。其中 `interactable` 专用于 `EntityType.ENTITY_SLOT=6` 的可交互机器/乞丐/小游戏实体。
 
 按类型附加子对象：
 
@@ -137,6 +137,7 @@ uv run python -m dataset.observer collect \
 - 子弹/弹幕 = `tear` / `projectile` / `laser` / `knife` 原始实体字段；
 - 拾取物/宝箱/底座道具 = `pickup` 实体（`variant` + `subtype` 与 `pickup` 字段）；
 - 障碍物 = `grid_entities[]` 与实体（如 fireplace/movable TNT 等 `EntityType` 障碍物）；
+- 可交互实体 = `entities[]` 中 `kind=="interactable"`（`type=6`，`EntityType.ENTITY_SLOT`）且 `variant=1..18` 的可见实体；标签阶段按 `variant -> interactables[].type` 直接映射并输出可见中心点 `x`/`y`，不放入 `enemies`/`obstacles`/`pickups`/`pedestal_items`/`chests`/`room.entrances`，也不重复输出其内部展示物品（Crane Game 仍位于机器内的奖品不作为独立 pedestal）。变体对应：`1 slot_machine`、`2 blood_donation_machine`、`3 fortune_telling_machine`、`4 beggar`、`5 devil_beggar`、`6 shell_game`、`7 key_master`、`8 donation_machine`、`9 bomb_bum`、`10 shop_restock_machine`、`11 greed_donation_machine`、`12 moms_dressing_table`、`13 battery_bum`、`14 isaac_secret`、`15 hell_game`、`16 crane_game`、`17 confessional`、`18 rotten_beggar`。被破坏/消耗后从数组移除；当前不建模卡机/损坏/使用次数等内部状态；
 - 下层入口/地下室入口标签阶段映射到 `room.entrances[]`（`type`/`shape`/`x`/`y`），不放入 `obstacles[]`：
   - `grid_entities[]` 中 `type=17`（`GRID_TRAPDOOR`）：`sprite_file` 为 `gfx/grid/Door_11_TrapDoor.anm2` → `downstairs/standard`；为 `gfx/grid/Door_11_Wombhole.anm2` 时按上下文区分红色 `wombhole`（`LevelStage` 6/7 非特殊状态）、蓝色 `wombhole_blue`（`room_index=ROOM_BLUE_WOOM_IDX=-8`）与 `corpsehole`（`StageType` 4/5 的 Corpse I 或 Mausoleum/Gehenna II 击败 Mom's Heart 后）；为 `trapdoor_downpour.anm2`/`trapdoor_mines.anm2`/`trapdoor_mausoleum.anm2` 时按 `room.type=ROOM_SECRET_EXIT=27` 与 `descriptor.config_subtype=1/2/3` 映射 `downpour`/`mines`/`mausoleum`；为 `VoidTrapdoor.anm2`（`save_state.variant=1` 或 `Stage=9` + `ROOM_THE_VOID_IDX=-9`）→ `void_portal`；为 `trapdoor_corpse_big.anm2`（`RoomType.ROOM_BOSS=5` + `descriptor.config_subtype=88` Mother）→ `corpse_big`（非下一层例外形状）；
   - `type=18`（`GRID_STAIRS=18`，带楼梯/梯子入口）→ `crawlspace/ladder`（进入 `ROOM_DUNGEON=16` / `ROOM_DUNGEON_IDX=-4` 的 Crawl Space 夹层）；

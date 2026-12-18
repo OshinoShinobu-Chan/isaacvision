@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://isaacvision.local/schema/observer_state.schema.json",
   "title": "IsaacVision Observer State Export",
-  "description": "v1 raw read-only runtime state export emitted by dataset/observer_mod. It provides the runtime facts needed to derive schema_version 0.8 labels in later steps. Coordinates are exported both in raw world space and projected to the logical screen; normalized x/y are relative to the logical screen size (Isaac.GetScreenWidth/Height).",
+  "description": "v1 raw read-only runtime state export emitted by dataset/observer_mod. It provides the runtime facts needed to derive schema_version 0.9 labels in later steps. Coordinates are exported both in raw world space and projected to the logical screen; normalized x/y are relative to the logical screen size (Isaac.GetScreenWidth/Height).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -27,7 +27,7 @@
   "properties": {
     "proto": { "const": "isaacvision.observer/1" },
     "mod_version": { "type": "string" },
-    "schema_target": { "const": "0.8" },
+    "schema_target": { "const": "0.9" },
     "session": { "type": "number", "description": "Game-process session id (Isaac.GetTime at mod load)." },
     "export_seq": { "type": "number", "minimum": 1 },
     "export_reason": { "type": "string" },
@@ -290,7 +290,7 @@
         "variant": { "type": "number" },
         "subtype": { "type": "number" },
         "kind": {
-          "enum": ["player", "tear", "familiar", "bomb", "pickup", "laser", "knife", "projectile", "effect", "enemy", "npc", "other"]
+          "enum": ["player", "tear", "familiar", "bomb", "pickup", "laser", "knife", "projectile", "effect", "enemy", "npc", "interactable", "other"]
         },
         "position": { "$ref": "#/definitions/geometry" },
         "velocity": { "oneOf": [{ "$ref": "#/definitions/vector" }, { "type": "null" }] },

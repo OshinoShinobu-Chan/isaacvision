@@ -1475,7 +1475,7 @@
     "type": 1
   },
   "room_frame": 61,
-  "schema_target": "0.8",
+  "schema_target": "0.9",
   "screen": {
     "found_hud": true,
     "hud_offset": 0,

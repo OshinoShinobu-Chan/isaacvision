@@ -660,6 +660,530 @@
       ]
     }
   ],
+  "interactable_types": [
+    {
+      "case_id": "interactable:slot_machine",
+      "type": "slot_machine",
+      "name_zh": "老虎机",
+      "xml_name": "Slot Machine",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 1,
+      "anm2path": "006.001_Slot Machine.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币转动老虎机，按概率给出炸弹/钥匙/心/药丸/硬币/苍蝇等奖励（也可能无奖励或自毁）；可被爆炸破坏并掉落奖励；常见于 Arcade、Secret Room 等，也可由 X-Wheel of Fortune 生成。",
+      "scene_context": "普通/Arcade/Secret Room 等可生成老虎机的房间上下文；可通过 spawn_entity(type=6, variant=1) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:blood_donation_machine",
+      "type": "blood_donation_machine",
+      "name_zh": "献血机",
+      "xml_name": "Blood Donation Machine",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 2,
+      "anm2path": "006.002_Blood Donation Machine.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗半颗心（Womb 及之后楼层消耗一整颗心），按概率给出 1~2 枚硬币（Hard 模式 1 枚）或稀有 Child's Heart；每次捐献有概率爆炸并给出 Blood Bag 或 IV Bag；也可用炸弹炸毁。",
+      "scene_context": "普通/商店/Arcade/Secret Room 等可生成献血机的房间上下文；可通过 spawn_entity(type=6, variant=2) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:fortune_telling_machine",
+      "type": "fortune_telling_machine",
+      "name_zh": "算命机",
+      "xml_name": "Fortune Telling Machine",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 3,
+      "anm2path": "006.003_Fortune Telling Machine.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币，显示占卜文本/特殊种子，或按概率掉落饰品、魂心、卡牌/符文、Crystal Ball；有概率自毁或被炸毁。",
+      "scene_context": "Arcade/Secret Room/Super Secret Room/普通等可生成算命机的房间上下文；可通过 spawn_entity(type=6, variant=3) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:beggar",
+      "type": "beggar",
+      "name_zh": "普通乞丐",
+      "xml_name": "Beggar",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 4,
+      "anm2path": "006.004_Beggar.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币，按概率掉落心、炸弹、钥匙、卡牌、食物类道具或 Beggar 物品池道具；给出道具后消失；可被炸毁。",
+      "scene_context": "普通/Secret Room/商店等可生成普通乞丐的上下文；可通过 spawn_entity(type=6, variant=4) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:devil_beggar",
+      "type": "devil_beggar",
+      "name_zh": "恶魔乞丐",
+      "xml_name": "Devil Beggar",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 5,
+      "anm2path": "006.005_Devil Beggar.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗半颗心（Chapter 4 及之后消耗一整颗心），按概率掉落药丸、卡牌、饰品或 Devil Beggar 物品池道具；给出道具后消失；可被炸毁并生成蜘蛛。",
+      "scene_context": "普通/恶魔房/诅咒房等可生成恶魔乞丐的上下文；可通过 spawn_entity(type=6, variant=5) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:shell_game",
+      "type": "shell_game",
+      "name_zh": "壳牌游戏",
+      "xml_name": "Shell Game",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 6,
+      "anm2path": "006.006_Shell Game.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币开始三选一猜壳小游戏：猜中获得对应拾取物（含 Skatole），失败生成 Attack Fly；Skatole 给出后消失。",
+      "scene_context": "Arcade 等可生成壳牌游戏的上下文；可通过 spawn_entity(type=6, variant=6) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:key_master",
+      "type": "key_master",
+      "name_zh": "钥匙大师",
+      "xml_name": "Key Master",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 7,
+      "anm2path": "006.007_Key Master.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 钥匙，按概率掉落随机宝箱、Paper Clip 或 Key Master 物品池道具；给出道具或 Paper Clip 后消失；可被炸毁。",
+      "scene_context": "Secret Room/普通等可生成钥匙大师的上下文；可通过 spawn_entity(type=6, variant=7) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:donation_machine",
+      "type": "donation_machine",
+      "name_zh": "捐款机（存款机）",
+      "xml_name": "Donation Machine",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 8,
+      "anm2path": "006.008_DonationMachine.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币并持久累计商店捐款，可能卡机（本局后续捐款机也会卡住）并推动商店升级/解锁；累计达到 1000 时爆炸重置；可被炸毁并掉落硬币、减少累计。",
+      "scene_context": "Shop/Black Market/Arcade/Vault 等可生成捐款机的合法商店上下文（实测起始房直接 spawn 会被引擎拒绝/立即消失，需在合法商店上下文生成或进入自然房间）；可通过 spawn_entity(type=6, variant=8) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines",
+        "Donation Machine"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:bomb_bum",
+      "type": "bomb_bum",
+      "name_zh": "炸弹乞丐",
+      "xml_name": "Bomb Bum",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 9,
+      "anm2path": "006.009_Bomb Bum.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 炸弹，按概率掉落 1~3 硬币、心或 Bomb Bum 物品池道具；给出道具后消失；免疫普通炸弹，被炸时会生成若干 Troll Bomb（特殊处决伤害除外）。",
+      "scene_context": "Secret Room/普通等可生成炸弹乞丐的上下文；可通过 spawn_entity(type=6, variant=9) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:shop_restock_machine",
+      "type": "shop_restock_machine",
+      "name_zh": "商店补货机",
+      "xml_name": "Shop Restock Machine",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 10,
+      "anm2path": "006.010_RestockMachine.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币：在商店/Black Market 中重抽在售物品与拾取物并补满空货架，其他房间重抽房内物品；连续触发后可能损坏，可被炸毁。",
+      "scene_context": "Greed 商店/普通 Shop/Arcade/Crawl Space/Secret Room 等可生成补货机的上下文；可通过 spawn_entity(type=6, variant=10) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:greed_donation_machine",
+      "type": "greed_donation_machine",
+      "name_zh": "Greed 捐款机",
+      "xml_name": "Greed Donation Machine",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 11,
+      "anm2path": "006.011_GreedDonationMachine.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币并持久累计 Greed/Greedier 捐款（卡机概率按角色累计）；累计达到 1000 时爆炸；出现在 Greed/Greedier 的 Ultra Greed 战后。",
+      "scene_context": "Greed/Greedier 的 Ultra Greed 战后商店/奖励上下文（实测起始房直接 spawn 会被引擎拒绝/立即消失，需在合法 Greed 上下文生成或进入自然房间）；可通过 spawn_entity(type=6, variant=11) 原生生成",
+      "wiki_pages": [
+        "Greed Donation Machine"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:moms_dressing_table",
+      "type": "moms_dressing_table",
+      "name_zh": "妈妈的梳妆台",
+      "xml_name": "Mom's Dressing Table",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 12,
+      "anm2path": "006.012_MomDressingTable.anm2",
+      "G": 40,
+      "mechanics": "碰撞随机改变角色外观（仅显示少量道具外观）；被爆炸破坏后掉落 1~4 药丸，1% 概率给出 Mom's 系列道具。",
+      "scene_context": "Clean/Dirty Bedroom 或满足条件的起始房等可生成梳妆台的上下文；可通过 spawn_entity(type=6, variant=12) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:battery_bum",
+      "type": "battery_bum",
+      "name_zh": "电池乞丐",
+      "xml_name": "Battery Bum",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 13,
+      "anm2path": "006.013_Battery Bum.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币，按概率给主动道具充能 1~3 格，或掉落电池、Battery Bum 物品池道具、饰品；给出道具或饰品后消失；可被炸毁。",
+      "scene_context": "Library/Super Secret Room/普通等可生成电池乞丐的上下文；可通过 spawn_entity(type=6, variant=13) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:isaac_secret",
+      "type": "isaac_secret",
+      "name_zh": "隐藏以撒（Isaac (secret)）",
+      "xml_name": "Isaac (secret)",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 14,
+      "anm2path": "006.014_Isaac.anm2",
+      "G": 40,
+      "mechanics": "本地 entities2.xml 的 EntityType 6 Variant 14 隐藏特殊变体（anm2 006.014_Isaac.anm2）；wiki 机器/乞丐页面无独立玩法条目。实机 probe 中可见，玩家触碰后实体消失；为覆盖 EntityType 6 全部 Variant 保留。",
+      "scene_context": "可通过 spawn_entity(type=6, variant=14) 直接生成的隐藏/彩蛋验证上下文；确保可见，楼层从合法楼层池均匀采样",
+      "wiki_pages": [],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ],
+      "notes": "wiki 机器/乞丐页面未列出的隐藏变体；按本地 entities2.xml 与反编译变体分支保留覆盖。"
+    },
+    {
+      "case_id": "interactable:hell_game",
+      "type": "hell_game",
+      "name_zh": "地狱游戏",
+      "xml_name": "Hell Game",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 15,
+      "anm2path": "006.015_Hell Game.anm2",
+      "G": 40,
+      "mechanics": "碰撞按 Devil Beggar 规则消耗生命开始三选一猜壳小游戏：猜中获得黑心、蓝蜘蛛、炸弹、钥匙、硬币、卡牌或 Devil 物品池道具；失败生成蜘蛛；可被炸毁并生成蜘蛛。",
+      "scene_context": "Arcade 等可生成地狱游戏的上下文；可通过 spawn_entity(type=6, variant=15) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:crane_game",
+      "type": "crane_game",
+      "name_zh": "抓娃娃机",
+      "xml_name": "Crane Game",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 16,
+      "anm2path": "006.016_Crane Game.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 5 硬币启动抓取，机器中央展示一个物品；有 25% 概率成功并在底座生成该物品，给出 3 次奖品后爆炸；可被炸毁掉落拾取物。",
+      "scene_context": "Arcade/Greed 商店/普通等可生成抓娃娃机的上下文；可通过 spawn_entity(type=6, variant=16) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:confessional",
+      "type": "confessional",
+      "name_zh": "告解室",
+      "xml_name": "Confessional",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 17,
+      "anm2path": "006.017_Confessional.anm2",
+      "G": 40,
+      "mechanics": "碰撞按 Blood Donation Machine 规则扣血，按概率获得魂心/永恒心、移除碎心或诅咒、提升本层天使房概率，或爆炸给出 Angel 物品/Redemption；可被炸毁。",
+      "scene_context": "Super Secret Room/Cathedral/普通等可生成告解室的上下文；可通过 spawn_entity(type=6, variant=17) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Machines"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "interactable:rotten_beggar",
+      "type": "rotten_beggar",
+      "name_zh": "腐烂乞丐",
+      "xml_name": "Rotten Beggar",
+      "entity_type": 6,
+      "entity_type_enum": "ENTITY_SLOT",
+      "variant": 18,
+      "anm2path": "006.018_Rotten Beggar.anm2",
+      "G": 40,
+      "mechanics": "碰撞消耗 1 硬币，按概率生成蓝苍蝇/蓝蜘蛛，或掉落腐心、骨心、相关饰品、Rotten Beggar 物品池道具；给出道具后消失；可被炸毁并生成小蛆虫。",
+      "scene_context": "Corpse/Secret Room/普通等可生成腐烂乞丐的上下文；可通过 spawn_entity(type=6, variant=18) 原生生成，楼层从合法楼层池均匀采样",
+      "wiki_pages": [
+        "Beggar"
+      ],
+      "preconditions": [
+        "spawn_interactable_context"
+      ],
+      "constraints": [
+        "interactable_type_mapping_rule",
+        "interactable_category_boundary_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "entities2.xml",
+        "enums.lua"
+      ]
+    }
+  ],
   "pending_items": [
     {
       "pending_id": "door_mapping_table",

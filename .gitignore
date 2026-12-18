@@ -8,3 +8,6 @@ runs/
 .venv/
 __pycache__/
 *.pyc
+
+# OpenCode 本地工作副本（项目级 skill 副本放在仓库 skills/ 目录随仓库提交）
+.opencode/
