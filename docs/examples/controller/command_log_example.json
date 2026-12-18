@@ -1,0 +1,2784 @@
+{
+  "log_version": 1,
+  "protocol": "isaacvision.controller/1",
+  "schema_target": "0.8",
+  "instance": "controller_demo",
+  "mod_version": "0.1.0",
+  "mod_session": 2371999066,
+  "created_at": "2026-12-17T17:22:57.524Z",
+  "updated_at": "2026-12-17T17:23:33.908Z",
+  "entries": [
+    {
+      "request_id": "accept_01_ping",
+      "transport_seq": 1,
+      "op": "ping",
+      "args": {},
+      "attempts": 1,
+      "started_at": "2026-12-17T17:22:57.525Z",
+      "finished_at": "2026-12-17T17:22:57.553Z",
+      "duration_ms": 27.98,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 2,
+        "frame": 31,
+        "time_ms": 2372021017,
+        "export_reason": "periodic",
+        "sha256": "e771b98a6f23168ccb393bf697e84b1438853a044a3d61a8ddd2f52f10c6885a",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "effect": 6
+          },
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 0,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 3,
+        "frame": 61,
+        "time_ms": 2372022023,
+        "export_reason": "periodic",
+        "sha256": "6d0e8b196c1e5ecaddc435e999bbb409910e42569c8cd62a51c31c3f059fbecb",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "effect": 6
+          },
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 0,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "pong": true
+        },
+        "frame": 61,
+        "kind": "response",
+        "ok": true,
+        "op": "ping",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_01_ping",
+        "seq": 1,
+        "session": 2371999066,
+        "time_ms": 2372022021
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 2",
+            "actual": 3
+          },
+          {
+            "name": "pong",
+            "passed": true,
+            "expected": true,
+            "actual": true
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_03_pedestal",
+      "transport_seq": 3,
+      "op": "spawn_entity",
+      "args": {
+        "type": 5,
+        "variant": 100,
+        "subtype": 1,
+        "x": 320,
+        "y": 280
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:22:58.578Z",
+      "finished_at": "2026-12-17T17:22:59.597Z",
+      "duration_ms": 1019.05,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 4,
+        "frame": 91,
+        "time_ms": 2372023034,
+        "export_reason": "periodic",
+        "sha256": "e4d983d376ce81a42d564b4e3e39534b4615b8f577d22efafc75dbadc005b522",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {},
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 0,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 5,
+        "frame": 121,
+        "time_ms": 2372024057,
+        "export_reason": "periodic",
+        "sha256": "400965751f6448a553bd13df1a31993ec6eedd110b202c430ecc486e47459f4a",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "effect": 1,
+            "pickup": 1
+          },
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 0,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "index": 7,
+          "ptr_hash": 1419980759,
+          "subtype": 1,
+          "type": 5,
+          "variant": 100,
+          "x": 320,
+          "y": 280
+        },
+        "frame": 92,
+        "kind": "response",
+        "ok": true,
+        "op": "spawn_entity",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_03_pedestal",
+        "seq": 3,
+        "session": 2371999066,
+        "time_ms": 2372023066
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 4",
+            "actual": 5
+          },
+          {
+            "name": "response_ptr_hash",
+            "passed": true,
+            "expected": "integer ptr_hash",
+            "actual": 1419980759
+          },
+          {
+            "name": "spawned_entity_observed",
+            "passed": true,
+            "expected": {
+              "ptr_hash": 1419980759
+            },
+            "actual": {
+              "ptr_hash": 1419980759
+            }
+          },
+          {
+            "name": "spawned_entity_identity",
+            "passed": true,
+            "expected": {
+              "type": 5,
+              "variant": 100,
+              "subtype": 1
+            },
+            "actual": {
+              "type": 5,
+              "variant": 100,
+              "subtype": 1
+            }
+          },
+          {
+            "name": "spawned_entity_position",
+            "passed": true,
+            "expected": {
+              "world_x": 320.0,
+              "world_y": 280.0,
+              "tolerance": 5.0
+            },
+            "actual": {
+              "world_x": 320.0,
+              "world_y": 280.0
+            }
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_07_charm_on",
+      "transport_seq": 7,
+      "op": "set_entity_charmed",
+      "args": {
+        "ptr_hash": 1420947023,
+        "charmed": true,
+        "duration_frames": 600
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:02.703Z",
+      "finished_at": "2026-12-17T17:23:03.682Z",
+      "duration_ms": 978.86,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 8,
+        "frame": 211,
+        "time_ms": 2372027147,
+        "export_reason": "periodic",
+        "sha256": "928521eb6d76ee96288540447f3c3355c8222b8493837319627064dbf55d1fa6",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "effect": 1,
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 0,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 9,
+        "frame": 241,
+        "time_ms": 2372028148,
+        "export_reason": "periodic",
+        "sha256": "c5cbe0e7d2eaaa41d701bf51ff525375313cf5776ac0ca90feb1642ae4ebd295",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 0,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "charmed": true,
+          "entity_flags": 260,
+          "is_friendly": false,
+          "ptr_hash": 1420947023
+        },
+        "frame": 213,
+        "kind": "response",
+        "ok": true,
+        "op": "set_entity_charmed",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_07_charm_on",
+        "seq": 7,
+        "session": 2371999066,
+        "time_ms": 2372027214
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 8",
+            "actual": 9
+          },
+          {
+            "name": "entity_charmed_state",
+            "passed": true,
+            "expected": true,
+            "actual": true
+          },
+          {
+            "name": "entity_flag_charm_bit",
+            "passed": true,
+            "expected": true,
+            "actual": true
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_10_active",
+      "transport_seq": 10,
+      "op": "player.set_active_items",
+      "args": {
+        "primary": 33,
+        "primary_charge": 2,
+        "secondary": 34,
+        "secondary_charge": 1
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:05.699Z",
+      "finished_at": "2026-12-17T17:23:06.707Z",
+      "duration_ms": 1007.35,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 11,
+        "frame": 301,
+        "time_ms": 2372030157,
+        "export_reason": "periodic",
+        "sha256": "a2bf72cc670df6fe9ef33892576579d42aec79596b3b660096799a94f85021fb",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 1,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 12,
+        "frame": 331,
+        "time_ms": 2372031172,
+        "export_reason": "periodic",
+        "sha256": "fba96c7ae098b205c3ca27709fc21163973ac173cf98012d7d87eae48d44fd0b",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              },
+              {
+                "slot": 2,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "active_items": [
+            {
+              "charge": 2,
+              "item_id": 33,
+              "slot": 0
+            },
+            {
+              "charge": 1,
+              "item_id": 34,
+              "slot": 1
+            },
+            {
+              "charge": 0,
+              "item_id": 0,
+              "slot": 2
+            },
+            {
+              "charge": 0,
+              "item_id": 0,
+              "slot": 3
+            }
+          ]
+        },
+        "frame": 302,
+        "kind": "response",
+        "ok": true,
+        "op": "player.set_active_items",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_10_active",
+        "seq": 10,
+        "session": 2371999066,
+        "time_ms": 2372030191
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 11",
+            "actual": 12
+          },
+          {
+            "name": "active_item_ids",
+            "passed": true,
+            "expected": [
+              33,
+              34,
+              0,
+              0
+            ],
+            "actual": [
+              33,
+              34,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "active_item_charges",
+            "passed": true,
+            "expected": {
+              "0": 2,
+              "1": 1
+            },
+            "actual": {
+              "0": 2,
+              "1": 1
+            }
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_15_health",
+      "transport_seq": 15,
+      "op": "player.set_health",
+      "args": {
+        "max_hearts": 8,
+        "hearts": 6,
+        "soul_hearts": 2,
+        "black_hearts": 1,
+        "bone_hearts": 1,
+        "rotten_hearts": 1,
+        "broken_hearts": 1,
+        "golden_hearts": 1,
+        "eternal_hearts": 1,
+        "jar_hearts": 1
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:10.738Z",
+      "finished_at": "2026-12-17T17:23:11.726Z",
+      "duration_ms": 988.57,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 16,
+        "frame": 451,
+        "time_ms": 2372035175,
+        "export_reason": "periodic",
+        "sha256": "350951328d73d8723705a111c5c3b7965c03f977a832196f146cc309e1c63b65",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 1,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 17,
+        "frame": 481,
+        "time_ms": 2372036176,
+        "export_reason": "periodic",
+        "sha256": "3b6a5c9bdf5cf0068ef5a0c31344690263f171dfaba999ccc99a40a16d060b08",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 1,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": false,
+            "is_sacrifice_done": false
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "black_hearts": 1,
+          "bone_hearts": 1,
+          "broken_hearts": 1,
+          "eternal_hearts": 1,
+          "golden_hearts": 1,
+          "hearts": 6,
+          "jar_hearts": 1,
+          "max_hearts": 8,
+          "rotten_hearts": 1,
+          "soul_hearts": 2
+        },
+        "frame": 453,
+        "kind": "response",
+        "ok": true,
+        "op": "player.set_health",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_15_health",
+        "seq": 15,
+        "session": 2371999066,
+        "time_ms": 2372035241
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 16",
+            "actual": 17
+          },
+          {
+            "name": "requested_health_values",
+            "passed": true,
+            "expected": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "actual": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            }
+          },
+          {
+            "name": "response_matches_observer_health",
+            "passed": true,
+            "expected": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "actual": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            }
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_19_door_lock",
+      "transport_seq": 19,
+      "op": "door.set_state",
+      "args": {
+        "slot": 0,
+        "open": false,
+        "locked": true
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:14.755Z",
+      "finished_at": "2026-12-17T17:23:15.774Z",
+      "duration_ms": 1019.28,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 20,
+        "frame": 571,
+        "time_ms": 2372039216,
+        "export_reason": "periodic",
+        "sha256": "d97dc95042ac7f074d0f566b7e750166c19979b105fb00a4c30d1dc05809d75c",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 1,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 21,
+        "frame": 601,
+        "time_ms": 2372040217,
+        "export_reason": "periodic",
+        "sha256": "aa202d0c971b62145e527090f1c585156c8be7b60c2d2f0f0dd397eab38f565c",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 1,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "current_room_type": 1,
+          "is_open": false,
+          "locked": true,
+          "slot": 0,
+          "state": 1,
+          "target_room_type": 1
+        },
+        "frame": 572,
+        "kind": "response",
+        "ok": true,
+        "op": "door.set_state",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_19_door_lock",
+        "seq": 19,
+        "session": 2371999066,
+        "time_ms": 2372039248
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 20",
+            "actual": 21
+          },
+          {
+            "name": "door_present",
+            "passed": true,
+            "expected": {
+              "slot": 0
+            },
+            "actual": {
+              "slot": 0
+            }
+          },
+          {
+            "name": "door_requested_values",
+            "passed": true,
+            "expected": {
+              "is_open": false,
+              "locked": true
+            },
+            "actual": {
+              "is_open": false,
+              "locked": true
+            }
+          },
+          {
+            "name": "response_matches_observer_door",
+            "passed": true,
+            "expected": {
+              "is_open": false,
+              "locked": true,
+              "current_room_type": 1,
+              "target_room_type": 1
+            },
+            "actual": {
+              "is_open": false,
+              "locked": true,
+              "current_room_type": 1,
+              "target_room_type": 1
+            }
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_21_single_card_change",
+      "transport_seq": 21,
+      "op": "player.set_card",
+      "args": {
+        "slot": 0,
+        "card_id": 12
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:16.784Z",
+      "finished_at": "2026-12-17T17:23:17.773Z",
+      "duration_ms": 988.83,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 22,
+        "frame": 631,
+        "time_ms": 2372041218,
+        "export_reason": "periodic",
+        "sha256": "d6fd61c9b7755ed3d74f64a6d66c0b9fda6093e53e96ae888802a5c169aad993",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 1,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 23,
+        "frame": 661,
+        "time_ms": 2372042225,
+        "export_reason": "periodic",
+        "sha256": "8ff258d15e4a607388d0eed469f78ef2a98807fcee91986dad6a4c97c317e13e",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 12,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "card": 12,
+          "pill": 0,
+          "slot": 0
+        },
+        "frame": 633,
+        "kind": "response",
+        "ok": true,
+        "op": "player.set_card",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_21_single_card_change",
+        "seq": 21,
+        "session": 2371999066,
+        "time_ms": 2372041285
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 22",
+            "actual": 23
+          },
+          {
+            "name": "card_slot_value",
+            "passed": true,
+            "expected": 12,
+            "actual": 12
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_23_multi_active",
+      "transport_seq": 23,
+      "op": "player.set_active_items",
+      "args": {
+        "primary": 34,
+        "primary_charge": 1
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:18.777Z",
+      "finished_at": "2026-12-17T17:23:19.766Z",
+      "duration_ms": 989.17,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 24,
+        "frame": 691,
+        "time_ms": 2372043227,
+        "export_reason": "periodic",
+        "sha256": "d5cc5417b13d715457f1765bebba1822ece246b3fe0b0ea3ae48e144fc63685b",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 3,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 33,
+                "charge": 2
+              },
+              {
+                "slot": 1,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 12,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 25,
+        "frame": 721,
+        "time_ms": 2372044231,
+        "export_reason": "periodic",
+        "sha256": "c216edb0c288770c1bfc5f7bce7cd74e1c047a9585862c54c44b462e174fddbc",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "enemy": 1,
+            "pickup": 2
+          },
+          "grid_count": 5,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 12,
+              "bombs": 2,
+              "keys": 3,
+              "golden_key": true,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 2,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 12,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "active_items": [
+            {
+              "charge": 1,
+              "item_id": 34,
+              "slot": 0
+            },
+            {
+              "charge": 0,
+              "item_id": 0,
+              "slot": 1
+            },
+            {
+              "charge": 0,
+              "item_id": 0,
+              "slot": 2
+            },
+            {
+              "charge": 0,
+              "item_id": 0,
+              "slot": 3
+            }
+          ]
+        },
+        "frame": 692,
+        "kind": "response",
+        "ok": true,
+        "op": "player.set_active_items",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_23_multi_active",
+        "seq": 23,
+        "session": 2371999066,
+        "time_ms": 2372043262
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 24",
+            "actual": 25
+          },
+          {
+            "name": "active_item_ids",
+            "passed": true,
+            "expected": [
+              34,
+              0,
+              0,
+              0
+            ],
+            "actual": [
+              34,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "name": "active_item_charges",
+            "passed": true,
+            "expected": {
+              "0": 1
+            },
+            "actual": {
+              "0": 1
+            }
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_28_clear",
+      "transport_seq": 28,
+      "op": "scene.clear",
+      "args": {},
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:23.818Z",
+      "finished_at": "2026-12-17T17:23:24.797Z",
+      "duration_ms": 978.51,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 29,
+        "frame": 841,
+        "time_ms": 2372048270,
+        "export_reason": "periodic",
+        "sha256": "fa0e08aaab1d291ccfd6a69393121e542151b6ea891577b14a08e322dd5cdf26",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {
+            "pickup": 2
+          },
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 7,
+              "bombs": 3,
+              "keys": 2,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 2,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 12,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 30,
+        "frame": 871,
+        "time_ms": 2372049271,
+        "export_reason": "periodic",
+        "sha256": "f014f17d54ff19f7c1ef3ff2c9246852456c26a725205014b619754612003cc2",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {},
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 7,
+              "bombs": 3,
+              "keys": 2,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 2,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 34,
+                "charge": 1
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 1
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              },
+              {
+                "slot": 1,
+                "card": 12,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "categories": [
+            "enemies",
+            "pickups",
+            "bullets",
+            "effects",
+            "familiars",
+            "bombs",
+            "grid",
+            "other"
+          ],
+          "removed": {
+            "bombs": 0,
+            "bullets": 0,
+            "effects": 0,
+            "enemies": 0,
+            "familiars": 0,
+            "grid": 0,
+            "other": 0,
+            "pickups": 2
+          },
+          "total": 2
+        },
+        "frame": 843,
+        "kind": "response",
+        "ok": true,
+        "op": "scene.clear",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_28_clear",
+        "seq": 28,
+        "session": 2371999066,
+        "time_ms": 2372048337
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 29",
+            "actual": 30
+          },
+          {
+            "name": "cleared_categories",
+            "passed": true,
+            "expected": [
+              "bombs",
+              "bullets",
+              "effects",
+              "enemies",
+              "familiars",
+              "grid",
+              "other",
+              "pickups"
+            ],
+            "actual": [
+              "bombs",
+              "bullets",
+              "effects",
+              "enemies",
+              "familiars",
+              "grid",
+              "other",
+              "pickups"
+            ]
+          },
+          {
+            "name": "post_clear_bombs",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "name": "post_clear_bullets",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "name": "post_clear_effects",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "name": "post_clear_enemies",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "name": "post_clear_familiars",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "name": "post_clear_grid",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "name": "post_clear_other",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "name": "post_clear_pickups",
+            "passed": true,
+            "expected": 0,
+            "actual": 0
+          }
+        ]
+      },
+      "status": "ok"
+    },
+    {
+      "request_id": "accept_34_reset_health",
+      "transport_seq": 34,
+      "op": "player.set_health",
+      "args": {
+        "max_hearts": 6,
+        "hearts": 6,
+        "soul_hearts": 0,
+        "black_hearts": 0,
+        "bone_hearts": 0,
+        "rotten_hearts": 0,
+        "broken_hearts": 0,
+        "golden_hearts": 0,
+        "eternal_hearts": 0,
+        "jar_hearts": 0
+      },
+      "attempts": 1,
+      "started_at": "2026-12-17T17:23:29.908Z",
+      "finished_at": "2026-12-17T17:23:30.867Z",
+      "duration_ms": 959.04,
+      "pre_snapshot": {
+        "session": 2371999070,
+        "export_seq": 35,
+        "frame": 1021,
+        "time_ms": 2372054334,
+        "export_reason": "periodic",
+        "sha256": "b8b065f99ee0b11b3bf83b40d39f7e0d59e61622458c4bccccaa3b048d8ae7a9",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {},
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 8,
+              "soul_hearts": 2,
+              "black_hearts": 1,
+              "bone_hearts": 1,
+              "rotten_hearts": 1,
+              "broken_hearts": 1,
+              "golden_hearts": 1,
+              "eternal_hearts": 1,
+              "jar_hearts": 1
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 1,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "post_snapshot": {
+        "session": 2371999070,
+        "export_seq": 36,
+        "frame": 1051,
+        "time_ms": 2372055334,
+        "export_reason": "periodic",
+        "sha256": "510e35f3ecbf62860d79856bde8b8fae8d3b6eda23cec2db706bd8f8aba21099",
+        "summary": {
+          "stage": 1,
+          "room_index": 84,
+          "room_shape": 1,
+          "room_type": 1,
+          "entity_counts": {},
+          "grid_count": 4,
+          "door_count": 4,
+          "player0": {
+            "health": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "resources": {
+              "coins": 0,
+              "bombs": 1,
+              "keys": 0,
+              "golden_key": false,
+              "golden_bomb": false,
+              "giga_bombs": 0,
+              "soul_charges": 0,
+              "blood_charges": 0,
+              "poop_mana": 0
+            },
+            "collectible_count": 1,
+            "active_items": [
+              {
+                "slot": 0,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 1,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 2,
+                "item_id": 0,
+                "charge": 0
+              },
+              {
+                "slot": 3,
+                "item_id": 0,
+                "charge": 0
+              }
+            ],
+            "trinkets": [
+              {
+                "slot": 0,
+                "trinket_type": 0
+              }
+            ],
+            "pocket_slots": [
+              {
+                "slot": 0,
+                "card": 0,
+                "pill_color": 0
+              }
+            ]
+          },
+          "room_state": {
+            "is_clear": true,
+            "is_ambush_done": true,
+            "is_sacrifice_done": true
+          }
+        }
+      },
+      "response": {
+        "cached": false,
+        "data": {
+          "black_hearts": 0,
+          "bone_hearts": 0,
+          "broken_hearts": 0,
+          "eternal_hearts": 0,
+          "golden_hearts": 0,
+          "hearts": 6,
+          "jar_hearts": 0,
+          "max_hearts": 6,
+          "rotten_hearts": 0,
+          "soul_hearts": 0
+        },
+        "frame": 1023,
+        "kind": "response",
+        "ok": true,
+        "op": "player.set_health",
+        "proto": "isaacvision.controller/1",
+        "request_id": "accept_34_reset_health",
+        "seq": 34,
+        "session": 2371999066,
+        "time_ms": 2372054400
+      },
+      "validation": {
+        "passed": true,
+        "checks": [
+          {
+            "name": "response_ok",
+            "passed": true,
+            "expected": true,
+            "actual": {
+              "ok": true,
+              "error_code": null
+            }
+          },
+          {
+            "name": "observer_session_consistent",
+            "passed": true,
+            "expected": 2371999070,
+            "actual": 2371999070
+          },
+          {
+            "name": "observer_snapshot_advanced",
+            "passed": true,
+            "expected": "> 35",
+            "actual": 36
+          },
+          {
+            "name": "requested_health_values",
+            "passed": true,
+            "expected": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "actual": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            }
+          },
+          {
+            "name": "response_matches_observer_health",
+            "passed": true,
+            "expected": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            },
+            "actual": {
+              "hearts": 6,
+              "max_hearts": 6,
+              "soul_hearts": 0,
+              "black_hearts": 0,
+              "bone_hearts": 0,
+              "rotten_hearts": 0,
+              "broken_hearts": 0,
+              "golden_hearts": 0,
+              "eternal_hearts": 0,
+              "jar_hearts": 0
+            }
+          }
+        ]
+      },
+      "status": "ok"
+    }
+  ]
+}

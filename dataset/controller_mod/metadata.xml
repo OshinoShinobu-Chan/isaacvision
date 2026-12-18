@@ -1,0 +1,8 @@
+<metadata>
+  <name>IsaacVision Controller</name>
+  <directory>controller_mod</directory>
+  <description>Whitelisted scene-setup and change-trigger command bridge for IsaacVision dataset collection.</description>
+  <version>0.1.0</version>
+  <visibility>hidden</visibility>
+  <enabled>true</enabled>
+</metadata>

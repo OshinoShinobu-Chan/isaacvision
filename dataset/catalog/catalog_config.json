@@ -6,135 +6,341 @@
   },
   "variations": {
     "pedestal_item": [
-      "character", "floor_stage", "room_template", "position_in_room",
-      "hud_layout", "complexity", "background_decor"
+      "character",
+      "floor_stage",
+      "room_template",
+      "position_in_room",
+      "hud_layout",
+      "complexity",
+      "background_decor"
     ],
     "active_item_hud": [
-      "character", "floor_stage", "room_template", "hud_layout",
-      "charge_state", "selected_state", "complexity"
+      "character",
+      "floor_stage",
+      "room_template",
+      "hud_layout",
+      "charge_state",
+      "selected_state",
+      "complexity"
     ],
     "held_item": [
-      "character", "floor_stage", "room_template", "slot_index",
-      "hud_layout", "complexity"
+      "character",
+      "floor_stage",
+      "room_template",
+      "slot_index",
+      "hud_layout",
+      "complexity"
     ],
     "ground_pickup": [
-      "character", "floor_stage", "room_template", "position_in_room",
-      "hud_layout", "complexity", "background_decor"
+      "character",
+      "floor_stage",
+      "room_template",
+      "position_in_room",
+      "hud_layout",
+      "complexity",
+      "background_decor"
     ],
     "world_entity": [
-      "character", "floor_stage", "room_template", "position_in_room",
-      "lighting_theme", "complexity"
+      "character",
+      "floor_stage",
+      "room_template",
+      "position_in_room",
+      "lighting_theme",
+      "complexity"
     ],
     "room": [
-      "character", "floor_stage", "room_template", "lighting_theme",
-      "hud_layout", "complexity"
+      "character",
+      "floor_stage",
+      "room_template",
+      "lighting_theme",
+      "hud_layout",
+      "complexity"
     ],
     "screen": [
-      "character", "floor_stage", "hud_layout", "complexity"
+      "character",
+      "floor_stage",
+      "hud_layout",
+      "complexity"
     ]
   },
   "identity_preconditions": {
     "pedestal_item": [
-      "full_unlock_template", "collectible_unlocked", "target_visible",
+      "full_unlock_template",
+      "collectible_unlocked",
+      "target_visible",
       "pedestal_item_visible"
     ],
     "active_item_hud": [
-      "full_unlock_template", "collectible_unlocked", "target_visible",
+      "full_unlock_template",
+      "collectible_unlocked",
+      "target_visible",
       "active_item_in_hud_slot"
     ],
     "held_item": [
-      "full_unlock_template", "item_unlocked", "held_item_in_hud_slot",
+      "full_unlock_template",
+      "item_unlocked",
+      "held_item_in_hud_slot",
       "target_visible"
     ],
     "ground_pickup": [
-      "full_unlock_template", "item_unlocked", "ground_pickup_visible",
+      "full_unlock_template",
+      "item_unlocked",
+      "ground_pickup_visible",
       "target_visible"
     ]
   },
   "room_shape_meta": {
-    "normal": {"engine_enum": "ROOMSHAPE_1x1", "engine_value": 1, "dimensions": "13x7"},
-    "closet_wide": {"engine_enum": "ROOMSHAPE_IH", "engine_value": 2, "dimensions": "13x3"},
-    "closet_tall": {"engine_enum": "ROOMSHAPE_IV", "engine_value": 3, "dimensions": "5x7"},
-    "tall": {"engine_enum": "ROOMSHAPE_1x2", "engine_value": 4, "dimensions": "13x14"},
-    "tall_tight": {"engine_enum": "ROOMSHAPE_IIV", "engine_value": 5, "dimensions": "5x14"},
-    "wide": {"engine_enum": "ROOMSHAPE_2x1", "engine_value": 6, "dimensions": "26x7"},
-    "wide_tight": {"engine_enum": "ROOMSHAPE_IIH", "engine_value": 7, "dimensions": "26x3"},
-    "large": {"engine_enum": "ROOMSHAPE_2x2", "engine_value": 8, "dimensions": "26x14"},
-    "L1": {"engine_enum": "ROOMSHAPE_LTL", "engine_value": 9, "dimensions": "26x14-13x7"},
-    "L2": {"engine_enum": "ROOMSHAPE_LTR", "engine_value": 10, "dimensions": "26x14-13x7"},
-    "L3": {"engine_enum": "ROOMSHAPE_LBL", "engine_value": 11, "dimensions": "26x14-13x7"},
-    "L4": {"engine_enum": "ROOMSHAPE_LBR", "engine_value": 12, "dimensions": "26x14-13x7"},
-    "closet_tiny": {"engine_enum": null, "engine_value": null, "dimensions": "7x3 special_layout"}
+    "normal": {
+      "engine_enum": "ROOMSHAPE_1x1",
+      "engine_value": 1,
+      "dimensions": "13x7"
+    },
+    "closet_wide": {
+      "engine_enum": "ROOMSHAPE_IH",
+      "engine_value": 2,
+      "dimensions": "13x3"
+    },
+    "closet_tall": {
+      "engine_enum": "ROOMSHAPE_IV",
+      "engine_value": 3,
+      "dimensions": "5x7"
+    },
+    "tall": {
+      "engine_enum": "ROOMSHAPE_1x2",
+      "engine_value": 4,
+      "dimensions": "13x14"
+    },
+    "tall_tight": {
+      "engine_enum": "ROOMSHAPE_IIV",
+      "engine_value": 5,
+      "dimensions": "5x14"
+    },
+    "wide": {
+      "engine_enum": "ROOMSHAPE_2x1",
+      "engine_value": 6,
+      "dimensions": "26x7"
+    },
+    "wide_tight": {
+      "engine_enum": "ROOMSHAPE_IIH",
+      "engine_value": 7,
+      "dimensions": "26x3"
+    },
+    "large": {
+      "engine_enum": "ROOMSHAPE_2x2",
+      "engine_value": 8,
+      "dimensions": "26x14"
+    },
+    "L1": {
+      "engine_enum": "ROOMSHAPE_LTL",
+      "engine_value": 9,
+      "dimensions": "26x14-13x7"
+    },
+    "L2": {
+      "engine_enum": "ROOMSHAPE_LTR",
+      "engine_value": 10,
+      "dimensions": "26x14-13x7"
+    },
+    "L3": {
+      "engine_enum": "ROOMSHAPE_LBL",
+      "engine_value": 11,
+      "dimensions": "26x14-13x7"
+    },
+    "L4": {
+      "engine_enum": "ROOMSHAPE_LBR",
+      "engine_value": 12,
+      "dimensions": "26x14-13x7"
+    },
+    "closet_tiny": {
+      "engine_enum": null,
+      "engine_value": null,
+      "dimensions": "7x3 special_layout"
+    }
   },
   "enemy_prototypes": [
-    {"name": "body_normal", "entity_id": 10, "variant": 1, "description": "normal 地面敌人体型原型"},
-    {"name": "body_large", "entity_id": 213, "variant": 0, "description": "large 大体型敌人原型"},
-    {"name": "flying", "entity_id": 13, "variant": 0, "description": "flying 飞行敌人原型"},
-    {"name": "champion_small", "entity_id": 10, "variant": 1, "description": "small champion 小体型精英（视觉与碰撞箱缩小 50%）"},
-    {"name": "champion_large", "entity_id": 10, "variant": 1, "description": "large champion 大体型精英（仅视觉放大 50%，碰撞箱不变）"},
-    {"name": "boss_single", "entity_id": 20, "variant": 0, "description": "boss 单部件 Boss"},
-    {"name": "multi_part", "entity_id": 19, "variant": 0, "description": "multi_part 多部件/分节 Boss"}
+    {
+      "name": "body_normal",
+      "entity_id": 10,
+      "variant": 1,
+      "description": "normal 地面敌人体型原型"
+    },
+    {
+      "name": "body_large",
+      "entity_id": 213,
+      "variant": 0,
+      "description": "large 大体型敌人原型"
+    },
+    {
+      "name": "flying",
+      "entity_id": 13,
+      "variant": 0,
+      "description": "flying 飞行敌人原型"
+    },
+    {
+      "name": "champion_small",
+      "entity_id": 10,
+      "variant": 1,
+      "description": "small champion 小体型精英（视觉与碰撞箱缩小 50%）"
+    },
+    {
+      "name": "champion_large",
+      "entity_id": 10,
+      "variant": 1,
+      "description": "large champion 大体型精英（仅视觉放大 50%，碰撞箱不变）"
+    },
+    {
+      "name": "boss_single",
+      "entity_id": 20,
+      "variant": 0,
+      "description": "boss 单部件 Boss"
+    },
+    {
+      "name": "multi_part",
+      "entity_id": 19,
+      "variant": 0,
+      "description": "multi_part 多部件/分节 Boss"
+    }
   ],
   "enemy_states": [
     {
       "name": "uncharmed",
       "charmed": false,
-      "preconditions": ["spawn_enemy_context"],
-      "constraints": ["enemy_charmed_flag_rule", "enemy_hitbox_rect_rule"],
+      "preconditions": [
+        "spawn_enemy_context"
+      ],
+      "constraints": [
+        "enemy_charmed_flag_rule",
+        "enemy_hitbox_rect_rule"
+      ],
       "description": "未被魅惑的普通敌人（charmed=false）"
     },
     {
       "name": "charmed",
       "charmed": true,
-      "preconditions": ["spawn_enemy_with_charm_state"],
-      "constraints": ["enemy_charmed_flag_rule", "enemy_hitbox_rect_rule"],
+      "preconditions": [
+        "spawn_enemy_with_charm_state"
+      ],
+      "constraints": [
+        "enemy_charmed_flag_rule",
+        "enemy_hitbox_rect_rule"
+      ],
       "description": "被魅惑的敌人（charmed=true，不会造成伤害）"
     }
   ],
   "bullet_geometries": [
-    {"name": "tear", "entity_enum": "ENTITY_TEAR", "description": "玩家/敌方眼泪类子弹"},
-    {"name": "laser_beam", "entity_enum": "ENTITY_LASER", "description": "激光/光束（含持续型）"},
-    {"name": "knife", "entity_enum": "ENTITY_KNIFE", "description": "刀类弹幕"},
-    {"name": "enemy_projectile", "entity_enum": "ENTITY_PROJECTILE", "description": "敌方血弹/普通弹幕"}
+    {
+      "name": "tear",
+      "entity_enum": "ENTITY_TEAR",
+      "description": "玩家/敌方眼泪类子弹"
+    },
+    {
+      "name": "laser_beam",
+      "entity_enum": "ENTITY_LASER",
+      "description": "激光/光束（含持续型）"
+    },
+    {
+      "name": "knife",
+      "entity_enum": "ENTITY_KNIFE",
+      "description": "刀类弹幕"
+    },
+    {
+      "name": "enemy_projectile",
+      "entity_enum": "ENTITY_PROJECTILE",
+      "description": "敌方血弹/普通弹幕"
+    }
   ],
   "familiar_case_defaults": {
     "category": "familiar_type",
     "G": 40,
     "display_context": "world_entity",
     "variations": "world_entity",
-    "preconditions": ["full_unlock_template", "spawn_specific_entity_familiar"],
-    "constraints": ["familiar_position_only", "familiar_type_generation_only"],
+    "preconditions": [
+      "full_unlock_template",
+      "spawn_specific_entity_familiar"
+    ],
+    "constraints": [
+      "familiar_position_only",
+      "familiar_type_generation_only"
+    ],
     "entity_type_enum": "ENTITY_FAMILIAR",
     "description": "生成数据时枚举的具体角色跟班类型；模型输出只给位置，不区分跟班类型"
   },
   "health_states": [
     {
       "name": "visible",
-      "target": {"visible": true, "hearts": "array", "eternal_heart": "bool", "gold_heart": "bool"},
-      "constraints": ["health_visible_consistent"]
+      "target": {
+        "visible": true,
+        "hearts": "array",
+        "eternal_heart": "bool",
+        "gold_heart": "bool"
+      },
+      "constraints": [
+        "health_visible_consistent"
+      ]
     },
     {
       "name": "hidden",
-      "target": {"visible": false, "hearts": null, "eternal_heart": null, "gold_heart": null},
-      "constraints": ["health_hidden_null_fields"]
+      "target": {
+        "visible": false,
+        "hearts": null,
+        "eternal_heart": null,
+        "gold_heart": null
+      },
+      "constraints": [
+        "health_hidden_null_fields"
+      ]
     },
     {
       "name": "eternal_heart",
-      "target": {"visible": true, "eternal_heart": true},
-      "constraints": ["health_visible_consistent"]
+      "target": {
+        "visible": true,
+        "eternal_heart": true
+      },
+      "constraints": [
+        "health_visible_consistent"
+      ]
     },
     {
       "name": "gold_heart",
-      "target": {"visible": true, "gold_heart": true},
-      "constraints": ["health_visible_consistent"]
+      "target": {
+        "visible": true,
+        "gold_heart": true
+      },
+      "constraints": [
+        "health_visible_consistent"
+      ]
     }
   ],
   "active_slot_cases": [
-    {"case_name": "primary_selected", "slot": "primary", "selected": true, "description": "primary active slot selected"},
-    {"case_name": "secondary_selected", "slot": "secondary", "selected": true, "description": "secondary selected with Schoolbag"},
-    {"case_name": "secondary_unselected", "slot": "secondary", "selected": false, "description": "secondary visible but not selected"},
-    {"case_name": "pocket", "slot": "pocket", "selected": false, "description": "tainted character pocket active slot"},
-    {"case_name": "pocket_single_use", "slot": "pocket_single_use", "selected": false, "description": "Dice Bag single-use pocket slot"}
+    {
+      "case_name": "primary_selected",
+      "slot": "primary",
+      "selected": true,
+      "description": "primary active slot selected"
+    },
+    {
+      "case_name": "secondary_selected",
+      "slot": "secondary",
+      "selected": true,
+      "description": "secondary selected with Schoolbag"
+    },
+    {
+      "case_name": "secondary_unselected",
+      "slot": "secondary",
+      "selected": false,
+      "description": "secondary visible but not selected"
+    },
+    {
+      "case_name": "pocket",
+      "slot": "pocket",
+      "selected": false,
+      "description": "tainted character pocket active slot"
+    },
+    {
+      "case_name": "pocket_single_use",
+      "slot": "pocket_single_use",
+      "selected": false,
+      "description": "Dice Bag single-use pocket slot"
+    }
   ],
   "hud_states": [
     {
@@ -142,63 +348,316 @@
       "field": "resources.golden_key",
       "expected": true,
       "description": "HUD 钥匙图标金色",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "golden_bomb",
       "field": "resources.golden_bomb",
       "expected": true,
       "description": "HUD 炸弹图标金色",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "giga_bombs",
       "field": "resources.giga_bombs",
       "expected": ">0",
       "description": "持有 Giga Bomb 数量",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "soul_charges",
       "field": "resources.soul_charges",
       "expected": ">0",
       "description": "Bethany 灵魂充能数",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "blood_charges",
       "field": "resources.blood_charges",
       "expected": ">0",
       "description": "Tainted Bethany 血充能数",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "poop_count",
       "field": "resources.poop_count",
       "expected": ">0",
       "description": "Tainted??? HUD 便便计数",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "found_hud_visible",
       "field": "stats/deal_chance",
       "expected": "object",
       "description": "Found HUD 可见",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "found_hud_hidden_stats_null",
       "field": "stats/deal_chance",
       "expected": null,
       "description": "Found HUD 隐藏，二者为 null",
-      "constraints": ["hud_found_null_rules"]
+      "constraints": [
+        "hud_found_null_rules"
+      ]
     },
     {
       "name": "deal_chance_duality",
       "field": "deal_chance.duality",
       "expected": true,
       "description": "Duality 状态，devil/angel 为 null",
-      "constraints": ["hud_found_null_rules", "deal_chance_duality_rule"]
+      "constraints": [
+        "hud_found_null_rules",
+        "deal_chance_duality_rule"
+      ]
+    }
+  ],
+  "entrance_shapes": [
+    {
+      "case_id": "entrance:downstairs:standard",
+      "type": "downstairs",
+      "shape": "standard",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17（默认 variant=0、var_data=0）；动画 gfx/grid/Door_11_TrapDoor.anm2",
+      "gameplay_trigger": "默认下层活板门：未被 Stage 6/7、ROOM_BLUE_WOOM_IDX=-8、ROOM_SECRET_EXIT、Corpse II Mother Boss 房大洞或 Void 入口等特殊规则覆盖的普通/Boss 房入口",
+      "scene_context": "任意合法楼层中未被特殊下层入口形状规则覆盖的房间上下文；楼层从合法楼层池均匀采样，不固定单一楼层",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:wombhole",
+      "type": "downstairs",
+      "shape": "wombhole",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17（variant=0）；动画 gfx/grid/Door_11_Wombhole.anm2 + 默认贴图 gfx/grid/door_11_wombhole.png",
+      "gameplay_trigger": "通往 Womb 楼层的第一/第二层入口活板门：LevelStage 为 6 或 7 且处于非 ROOM_BLUE_WOOM_IDX=-8、非 corpsehole 特殊状态的房间上下文（如 Depths II 的 Mom 后与 Womb I 后下层入口）",
+      "scene_context": "LevelStage=6 或 7 且不满足 corpsehole/blue 特殊条件的合法楼层房间上下文；在该合法楼层子池中均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:wombhole_blue",
+      "type": "downstairs",
+      "shape": "wombhole_blue",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17（variant=0）；动画 gfx/grid/Door_11_Wombhole.anm2 + 蓝色贴图 gfx/grid/door_11_wombhole_blue.png",
+      "gameplay_trigger": "当前房间索引为 ROOM_BLUE_WOOM_IDX=-8（Entrance Room，RoomType=1，背景 BLUE_WOMB_PASS=27）时使用；对应进入 ???（Blue Womb）楼层的蓝色活板门（Mom's Heart / It Lives 在 30:00 内且满足解锁条件时出现）",
+      "scene_context": "ROOM_BLUE_WOOM_IDX=-8 的特殊 Entrance Room 上下文；若通过自然路径或房间切换进入该上下文，保持场景楼层背景按合法楼层池采样并记录约束",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:corpsehole",
+      "type": "downstairs",
+      "shape": "corpsehole",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17（variant=0）；动画 gfx/grid/Door_11_Wombhole.anm2 + 腐尸贴图 gfx/grid/door_11_corpsehole.png",
+      "gameplay_trigger": "Corpse I（LevelStage=7 且 StageType∈{4,5}）的普通活板门；以及 Mausoleum/Gehenna II 击败 Mom's Heart 后原 Womb II 入口转变而成的 Corpse 入口（反编译 006eea50 的 corpsehole 分支）",
+      "scene_context": "Corpse I 的合法房间上下文，或 Mausoleum/Gehenna II 击败 Mom's Heart 后的 Corpse 入口状态；在对应合法楼层子池中均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:downpour",
+      "type": "downstairs",
+      "shape": "downpour",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17；动画 gfx/grid/trapdoor_downpour.anm2；RoomType.ROOM_SECRET_EXIT=27 + RoomConfig.Subtype=1（Secret Exit (downpour)，布局 variants=2..6，背景 36）",
+      "gameplay_trigger": "Chapter 1（Basement/Cellar/Burning Basement I/II）最终 Boss 后出现的 Secret Exit 房间内，通往 Downpour/Dross 楼层的下层入口",
+      "scene_context": "RoomType=ROOM_SECRET_EXIT=27、RoomConfig.Subtype=1 的 Secret Exit 房间上下文；房间/楼层背景从对应合法楼层子池均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:mines",
+      "type": "downstairs",
+      "shape": "mines",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17；动画 gfx/grid/trapdoor_mines.anm2（源码中还生成 Trap Door Cover 1000.139）；RoomType.ROOM_SECRET_EXIT=27 + RoomConfig.Subtype=2（Secret Exit (mines)，布局 variants=7..13，背景 23）",
+      "gameplay_trigger": "Caves/Catacombs/Flooded Caves I/II 或 Downpour/Dross II 最终 Boss 后出现的 Secret Exit 房间内，通往 Mines/Ashpit 楼层的下层入口",
+      "scene_context": "RoomType=ROOM_SECRET_EXIT=27、RoomConfig.Subtype=2 的 Secret Exit 房间上下文；房间/楼层背景从对应合法楼层子池均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:mausoleum",
+      "type": "downstairs",
+      "shape": "mausoleum",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17；动画 gfx/grid/trapdoor_mausoleum.anm2；RoomType.ROOM_SECRET_EXIT=27 + RoomConfig.Subtype=3（Secret Exit (mausoleum)，布局 variants=14..18，背景 38）",
+      "gameplay_trigger": "Mines/Ashpit II 或 Depths/Necropolis/Dank Depths I 最终 Boss 后出现的 Secret Exit 房间内（Depths II 的 Mom 后不出现），通往 Mausoleum/Gehenna 楼层的下层入口",
+      "scene_context": "RoomType=ROOM_SECRET_EXIT=27、RoomConfig.Subtype=3 的 Secret Exit 房间上下文；房间/楼层背景从对应合法楼层子池均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:void_portal",
+      "type": "downstairs",
+      "shape": "void_portal",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17，save_state.variant=1，var_data=0；动画 gfx/grid/VoidTrapdoor.anm2",
+      "gameplay_trigger": "??? 楼层（LevelStage=9）ROOM_THE_VOID_IDX=-9 的 Entrance Room 内固定入口传送门（击败 Hush 后开启）；以及 Mom / Mom's Heart / It Lives / Isaac / Satan / ??? / The Lamb / Mega Satan / Mother 等主要 Boss 后可能/保证生成的 Gateway to The Void",
+      "scene_context": "Stage 9 + ROOM_THE_VOID_IDX=-9 Entrance Room 上下文，或使用 spawn_grid_entity(GRID_TRAPDOOR=17, variant=1) 等原生方式创建 Void 传送门；楼层背景按合法池均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:light_beam",
+      "type": "downstairs",
+      "shape": "light_beam",
+      "G": 40,
+      "engine_mapping": "EntityType.ENTITY_EFFECT=1000，variant=EffectVariant.HEAVEN_LIGHT_DOOR=39，subtype=0；动画 gfx/1000.039_Heaven Door.anm2（非 GridEntity）",
+      "gameplay_trigger": "Mom's Heart / It Lives（Womb II 等）以及 Hush 等最终 Boss 后出现、通往 Cathedral 的天堂光束入口",
+      "scene_context": "通过 spawn_entity(type=1000, variant=39, subtype=0) 或 Boss 后自然状态生成天堂光束；需保证入口可见且不被障碍/特效完全遮挡，楼层背景按合法池均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua",
+        "entities2.xml"
+      ]
+    },
+    {
+      "case_id": "entrance:downstairs:corpse_big",
+      "type": "downstairs",
+      "shape": "corpse_big",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_TRAPDOOR=17（variant=0）；动画 gfx/grid/trapdoor_corpse_big.anm2；RoomType.ROOM_BOSS=5 + RoomConfig.Subtype=88（Mother，布局 variant=6000）",
+      "gameplay_trigger": "Corpse II Mother Boss 房中央大洞（进入后落入 Mother 战场而非下一楼层；本形状是唯一非下一层例外）",
+      "scene_context": "Corpse II（LevelStage=8、StageType=4/5，背景 CORPSE=34）的 Mother Boss 房（RoomType=5、RoomConfig.Subtype=88、variant=6000）上下文；使用房间切换/原生生成进入并保证大洞可见",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
+    },
+    {
+      "case_id": "entrance:crawlspace:ladder",
+      "type": "crawlspace",
+      "shape": "ladder",
+      "G": 40,
+      "engine_mapping": "GridEntityType.GRID_STAIRS=18（带楼梯/梯子的地下室入口）；进入后 RoomType.ROOM_DUNGEON=16、room_index=ROOM_DUNGEON_IDX=-4、背景 DUNGEON=29",
+      "gameplay_trigger": "地下室入口（Crawl Space）：图像上带楼梯/梯子的入口，踩上后进入 Crawl Space 特殊夹层；不再作为 obstacles[].type 的 stairs/crawlspace_hatch 输出",
+      "scene_context": "任意合法楼层使用原生方式（如 spawn_grid_entity(GRID_STAIRS=18)）生成且可见的下层入口上下文；楼层背景按合法池均匀采样",
+      "preconditions": [
+        "spawn_entrance_context"
+      ],
+      "constraints": [
+        "entrance_type_mapping_rule",
+        "entrance_shape_mapping_rule"
+      ],
+      "source_refs": [
+        "model_output.schema.json",
+        "docs/model_output.md",
+        "enums.lua"
+      ]
     }
   ],
   "pending_items": [
@@ -206,35 +665,47 @@
       "pending_id": "door_mapping_table",
       "scope": "room.doors[].type/state",
       "reason": "门类型/状态映射表需在数据生成阶段用实机截图与状态进一步校准。",
-      "related_case_categories": ["door_type", "door_state"],
+      "related_case_categories": [
+        "door_type",
+        "door_state"
+      ],
       "reference": "docs/model_output.md#四待游戏本体确认的点"
     },
     {
       "pending_id": "obstacle_mapping_table",
       "scope": "obstacles[].type",
       "reason": "障碍物视觉分类与引擎 Type/Variant/SubType 的完整映射需实机画面进一步校准。",
-      "related_case_categories": ["obstacle_type"],
+      "related_case_categories": [
+        "obstacle_type"
+      ],
       "reference": "docs/model_output.md#四待游戏本体确认的点"
     },
     {
       "pending_id": "big_chest_and_special_hud_visuals",
       "scope": "chests[].type=big_chest; resources.giga_bombs/poop_count",
       "reason": "big_chest、giga_bombs、poop_count 的 HUD/场景外观口径需实机确认。",
-      "related_case_categories": ["chest_type", "hud_state"],
+      "related_case_categories": [
+        "chest_type",
+        "hud_state"
+      ],
       "reference": "docs/model_output.md#四待游戏本体确认的点"
     },
     {
       "pending_id": "duality_symbol_shape",
       "scope": "deal_chance.duality",
       "reason": "Duality 概率符号形态需在数据采集时进一步校准。",
-      "related_case_categories": ["hud_state"],
+      "related_case_categories": [
+        "hud_state"
+      ],
       "reference": "docs/model_output.md#四待游戏本体确认的点"
     },
     {
       "pending_id": "hidden_pocket_active_item",
       "scope": "items.xml hidden id=715 referenced by Tainted??? players.xml pocketActive",
       "reason": "Tainted??? 的 pocketActive 引用 hidden 收藏品 715；是否实际显示在 HUD 及是否需单列身份 case 需实机确认。",
-      "related_case_categories": ["identity_active_item"],
+      "related_case_categories": [
+        "identity_active_item"
+      ],
       "reference": "resources-dlc3/players.xml;resources-dlc3/items.xml"
     }
   ]

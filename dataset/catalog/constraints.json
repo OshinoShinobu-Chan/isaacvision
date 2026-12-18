@@ -405,6 +405,142 @@
       "rule": {
         "exclude_value": "unknown"
       }
+    },
+    "entrance_type_mapping_rule": {
+      "description": "room.entrances[].type 由主视觉模型逐帧直接识别输出（非 *_change、非身份缓存）：downstairs=下层入口（无梯子的下层入口，通常直接进入下一楼层，包含普通/特殊活板门、Void 入口传送门、天堂光束；corpse_big 为 Corpse II Mother Boss 房中央下落口，是唯一不进入下一楼层的例外）；crawlspace=地下室入口（图像带楼梯/梯子的入口，进入 Crawl Space 夹层，引擎 GRID_STAIRS=18，进入 ROOM_DUNGEON=16 / ROOM_DUNGEON_IDX=-4，shape 固定 ladder）。入口不放入 obstacles[].type。",
+      "rule": {
+        "field": "room.entrances[].type",
+        "direct_output": true,
+        "no_change_state": true,
+        "type_mapping": {
+          "downstairs": "无梯子下层入口（不同形状见 entrance_shape_mapping_rule；多数形状为 GridEntityType.GRID_TRAPDOOR=17，light_beam 为 EntityEffect 1000.39）",
+          "crawlspace": "GridEntityType.GRID_STAIRS=18；进入 RoomType.ROOM_DUNGEON=16 / ROOM_DUNGEON_IDX=-4"
+        },
+        "type_shape_compatibility": {
+          "downstairs": [
+            "standard",
+            "wombhole",
+            "wombhole_blue",
+            "corpsehole",
+            "downpour",
+            "mines",
+            "mausoleum",
+            "void_portal",
+            "light_beam",
+            "corpse_big"
+          ],
+          "crawlspace": [
+            "ladder"
+          ]
+        },
+        "excluded_from_obstacles": [
+          "trapdoor",
+          "stairs",
+          "crawlspace_hatch"
+        ]
+      }
+    },
+    "entrance_shape_mapping_rule": {
+      "description": "room.entrances[].shape 由主视觉模型逐帧直接识别输出并计入 case 覆盖；不同楼层最终 Boss 的下一层入口形状必须全部覆盖：standard（Door_11_TrapDoor）、wombhole（红色 Door_11_Wombhole）、wombhole_blue（ROOM_BLUE_WOOM_IDX=-8 蓝色贴图）、corpsehole（door_11_corpsehole）、downpour/mines/mausoleum（ROOM_SECRET_EXIT 子类型 1/2/3 的 trapdoor_*）、void_portal（VoidTrapdoor，GRID_TRAPDOOR variant=1）、light_beam（Effect 1000.039 HEAVEN_LIGHT_DOOR）、corpse_big（Corpse II Mother Boss 房 trapdoor_corpse_big，非下一层例外）；crawlspace 的 shape 固定 ladder。corpse_big 虽不是下一楼层的入口，仍按需求作为唯一例外形状单独建立 case 与覆盖统计。",
+      "rule": {
+        "field": "room.entrances[].shape",
+        "direct_output": true,
+        "no_change_state": true,
+        "shape_mapping": {
+          "standard": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/Door_11_TrapDoor.anm2",
+            "next_floor": true
+          },
+          "wombhole": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/Door_11_Wombhole.anm2 + gfx/grid/door_11_wombhole.png",
+            "next_floor": true,
+            "trigger": "LevelStage=6或7的非特殊房间上下文（通往 Womb 楼层）"
+          },
+          "wombhole_blue": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/Door_11_Wombhole.anm2 + gfx/grid/door_11_wombhole_blue.png",
+            "next_floor": true,
+            "trigger": "room_index=ROOM_BLUE_WOOM_IDX=-8 的 Entrance Room（通往 ???/Blue Womb）"
+          },
+          "corpsehole": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/Door_11_Wombhole.anm2 + gfx/grid/door_11_corpsehole.png",
+            "next_floor": true,
+            "trigger": "Corpse I（LevelStage=7且StageType∈{4,5}）或 Mausoleum/Gehenna II 击败 Mom's Heart 后的 Corpse 入口"
+          },
+          "downpour": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/trapdoor_downpour.anm2",
+            "next_floor": true,
+            "trigger": "RoomType.ROOM_SECRET_EXIT=27 + RoomConfig.Subtype=1（Secret Exit (downpour)）"
+          },
+          "mines": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/trapdoor_mines.anm2",
+            "next_floor": true,
+            "trigger": "RoomType.ROOM_SECRET_EXIT=27 + RoomConfig.Subtype=2（Secret Exit (mines)），源码另生成 Trap Door Cover 1000.139"
+          },
+          "mausoleum": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/trapdoor_mausoleum.anm2",
+            "next_floor": true,
+            "trigger": "RoomType.ROOM_SECRET_EXIT=27 + RoomConfig.Subtype=3（Secret Exit (mausoleum)）"
+          },
+          "void_portal": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17, save_state.variant=1",
+            "asset": "gfx/grid/VoidTrapdoor.anm2",
+            "next_floor": true,
+            "trigger": "Stage=9 的 ROOM_THE_VOID_IDX=-9 Entrance Room，或主要 Boss 后的 Gateway to The Void"
+          },
+          "light_beam": {
+            "type": "downstairs",
+            "engine": "EntityType.ENTITY_EFFECT=1000, variant=EffectVariant.HEAVEN_LIGHT_DOOR=39, subtype=0",
+            "asset": "gfx/1000.039_Heaven Door.anm2",
+            "next_floor": true,
+            "trigger": "Mom's Heart/It Lives、Hush 等最终 Boss 后通往 Cathedral 的天堂光束"
+          },
+          "corpse_big": {
+            "type": "downstairs",
+            "engine": "GridEntityType.GRID_TRAPDOOR=17",
+            "asset": "gfx/grid/trapdoor_corpse_big.anm2",
+            "next_floor": false,
+            "trigger": "RoomType.ROOM_BOSS=5 + RoomConfig.Subtype=88（Corpse II Mother Boss 房中央大洞，落入 Mother 战场）"
+          },
+          "ladder": {
+            "type": "crawlspace",
+            "engine": "GridEntityType.GRID_STAIRS=18",
+            "asset": "带楼梯/梯子的地下室入口",
+            "next_floor": false,
+            "trigger": "进入 RoomType.ROOM_DUNGEON=16 / ROOM_DUNGEON_IDX=-4 的 Crawl Space 夹层"
+          }
+        },
+        "next_floor_shapes": [
+          "standard",
+          "wombhole",
+          "wombhole_blue",
+          "corpsehole",
+          "downpour",
+          "mines",
+          "mausoleum",
+          "void_portal",
+          "light_beam"
+        ],
+        "non_next_floor_exception_shapes": [
+          "corpse_big"
+        ],
+        "non_downstairs_shape": "ladder",
+        "all_shapes_require_case_coverage": true
+      }
     }
   }
 }

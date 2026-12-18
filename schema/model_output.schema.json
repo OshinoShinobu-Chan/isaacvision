@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://isaacvision.local/schema/model_output.schema.json",
   "title": "IsaacVision Model Output",
-  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.6）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。本版基于 v1.7.9b 反编译机制，包含敌人碰撞箱矩形、敌人魅惑状态、角色跟班位置（familiars）与仅输出范围的水迹（creeps）。",
+  "description": "《以撒的结合：忏悔》游戏 AI 视觉前端模型输出结构（schema_version 0.8）。所有坐标均为相对整张输入画面的归一化坐标 [0,1]，原点左上角，x 向右、y 向下。身份类字段使用 *_change 变化状态由主视觉模型输出，具体身份值由缓存或专门识别模型回填。本版基于 v1.7.9b 反编译机制，包含敌人碰撞箱矩形、敌人魅惑状态、角色跟班位置（familiars）、仅输出范围的水迹（creeps）以及带形状枚举的下层入口/地下室入口（room.entrances[].shape，覆盖不同楼层最终 Boss 的下一层入口形状）。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -286,7 +286,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "0.6"
+      "const": "0.8"
     },
     "game_state": {
       "type": "string",
@@ -520,9 +520,6 @@
               "teleporter",
               "rail",
               "pit",
-              "trapdoor",
-              "stairs",
-              "crawlspace_hatch",
               "angel_statue",
               "demon_statue",
               "unknown",
@@ -644,7 +641,7 @@
     "room": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["shape", "doors"],
+      "required": ["shape", "doors", "entrances"],
       "properties": {
         "shape": {
           "type": "string",
@@ -729,6 +726,51 @@
                 "enum": ["open", "closed", "locked", "blocked", "chained", "cracked", "unknown"]
               }
             }
+          }
+        },
+        "entrances": {
+          "type": "array",
+          "description": "当前房间可见的下层入口/地下室入口，包括不同楼层最终 Boss 后出现的不同形状下层入口。主视觉模型每帧直接输出入口类型、形状与中心坐标，不做 *_change 缓存；无入口时输出 []。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "shape", "x", "y"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["downstairs", "crawlspace"],
+                "description": "downstairs=下层入口：无梯子的下层入口，通常进入下一楼层，包含普通/特殊活板门、虚空入口传送门、天堂光束以及 Corpse II Mother Boss 房中央下落口（corpse_big 是唯一不进入下一楼层的例外）；crawlspace=地下室入口：图像上带楼梯/梯子的入口，进入 Crawl Space 特殊夹层（引擎 GridEntityType.GRID_STAIRS=18，进入 RoomType.ROOM_DUNGEON=16 / ROOM_DUNGEON_IDX=-4）。"
+              },
+              "shape": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "wombhole",
+                  "wombhole_blue",
+                  "corpsehole",
+                  "downpour",
+                  "mines",
+                  "mausoleum",
+                  "void_portal",
+                  "light_beam",
+                  "corpse_big",
+                  "ladder"
+                ],
+                "description": "入口视觉形状。type=downstairs 时可取前 10 个形状：standard=普通活板门（Door_11_TrapDoor）；wombhole=红色血肉子宫洞（Door_11_Wombhole 默认贴图，通往 Womb 楼层）；wombhole_blue=蓝色子宫洞（Door_11_Wombhole + door_11_wombhole_blue.png，ROOM_BLUE_WOOM_IDX=-8 入口室通往 ???）；corpsehole=腐尸洞（Door_11_Wombhole + door_11_corpsehole.png，Corpse I 活板门以及 Mausoleum/Gehenna II 击败 Mom's Heart 后的 Corpse 入口）；downpour=Secret Exit (downpour) 房间内的 trapdoor_downpour；mines=Secret Exit (mines) 房间内的 trapdoor_mines；mausoleum=Secret Exit (mausoleum) 房间内的 trapdoor_mausoleum；void_portal=虚空入口传送门（VoidTrapdoor，GRID_TRAPDOOR variant=1，通往 The Void）；light_beam=天堂光束（EntityEffect 1000.039 Heaven Door / HEAVEN_LIGHT_DOOR，通往 Cathedral）；corpse_big=Corpse II Mother Boss 房中央大洞（trapdoor_corpse_big，落入 Mother 战场而非下一楼层）。type=crawlspace 时 shape 固定为 ladder（带梯子/楼梯的地下室入口）。"
+              },
+              "x": { "$ref": "#/definitions/unit", "description": "入口可见中心点归一化 x。" },
+              "y": { "$ref": "#/definitions/unit", "description": "入口可见中心点归一化 y。" }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "type": { "const": "downstairs" } }, "required": ["type"] },
+                "then": { "properties": { "shape": { "not": { "const": "ladder" } } } }
+              },
+              {
+                "if": { "properties": { "type": { "const": "crawlspace" } }, "required": ["type"] },
+                "then": { "properties": { "shape": { "const": "ladder" } } }
+              }
+            ]
           }
         }
       }

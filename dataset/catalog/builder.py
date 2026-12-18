@@ -252,6 +252,55 @@ def _schema_state_cases(sources: GameSources, schema: Dict[str, Any]) -> List[Di
             _source_ref("model_output.schema.json", "docs/model_output.md"),
         ))
 
+    entrance_shapes = CONFIG["entrance_shapes"]
+    schema_entrance_types = {
+        v for v in schema_enum_values(
+            schema, "properties.room.properties.entrances.items.properties.type"
+        ) if v not in (None, "unknown")
+    }
+    schema_entrance_shape_values = {
+        v for v in schema_enum_values(
+            schema, "properties.room.properties.entrances.items.properties.shape"
+        ) if v not in (None, "unknown")
+    }
+    config_entrance_types = {e["type"] for e in entrance_shapes}
+    config_entrance_shapes = {e["shape"] for e in entrance_shapes}
+    if config_entrance_types != schema_entrance_types:
+        raise ValueError(
+            f"入口 type 枚举与配置不一致: schema={sorted(schema_entrance_types)} "
+            f"config={sorted(config_entrance_types)}"
+        )
+    if config_entrance_shapes != schema_entrance_shape_values:
+        raise ValueError(
+            f"入口 shape 枚举与配置不一致: schema={sorted(schema_entrance_shape_values)} "
+            f"config={sorted(config_entrance_shapes)}"
+        )
+    for entry in entrance_shapes:
+        case_id = entry["case_id"]
+        entrance_type = entry["type"]
+        shape = entry["shape"]
+        cases.append(_make_case(
+            case_id,
+            "entrance_type",
+            int(entry.get("G", 40)),
+            {"type": entrance_type, "shape": shape},
+            {
+                "field": "room.entrances[].type/shape",
+                "type": entrance_type,
+                "shape": shape,
+                "engine_mapping": entry["engine_mapping"],
+                "gameplay_trigger": entry["gameplay_trigger"],
+                "scene_context": entry["scene_context"],
+                "next_floor_entrance": shape != "corpse_big",
+            },
+            "world_entity",
+            "world_entity",
+            entry["constraints"],
+            entry["preconditions"],
+            _source_ref(*entry["source_refs"]),
+            notes=entry.get("notes"),
+        ))
+
     door_types = schema_enum_values(
         schema, "properties.room.properties.doors.items.properties.type"
     )

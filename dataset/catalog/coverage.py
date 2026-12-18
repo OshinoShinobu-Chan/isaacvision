@@ -100,6 +100,10 @@ def _cases_for_path(
         return _case_value_map(by_cat["door_type"], lambda c: c["target_value"])
     if path == "properties.room.properties.doors.items.properties.state":
         return _case_value_map(by_cat["door_state"], lambda c: c["target_value"])
+    if path == "properties.room.properties.entrances.items.properties.type":
+        return _case_value_map(by_cat["entrance_type"], lambda c: c["target"]["type"])
+    if path == "properties.room.properties.entrances.items.properties.shape":
+        return _case_value_map(by_cat["entrance_type"], lambda c: c["target"]["shape"])
     raise KeyError(f"未处理的 schema enum 路径: {path}")
 
 
@@ -190,8 +194,8 @@ def validate_catalog_structure(catalog: Dict[str, Any]) -> List[str]:
     for key in required_top:
         if key not in catalog:
             errors.append(f"missing top-level field: {key}")
-    if catalog.get("schema_version") != "0.6":
-        errors.append("schema_version must be 0.6")
+    if catalog.get("schema_version") != "0.8":
+        errors.append("schema_version must be 0.8")
     if catalog.get("game_version") != "1.7.9b":
         errors.append("game_version must be 1.7.9b")
     constraints = catalog.get("constraints")

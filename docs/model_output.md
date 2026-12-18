@@ -1,6 +1,6 @@
 # 模型输出结构（Model Output）
 
-- 版本：`schema_version = 0.6`
+- 版本：`schema_version = 0.8`
 - 对应 JSON Schema：`schema/model_output.schema.json`
 - 目标游戏版本：《以撒的结合：忏悔》v1.7.9b（The Binding of Isaac: Repentance）
 - 用途：视觉模型根据游戏画面输出的结构化局面信息，供后端决策模型推理使用。
@@ -9,7 +9,7 @@
 ## 一、公共约定
 
 - **坐标系**：所有 `x`、`y` 都是 `[0, 1]` 的浮点数，相对**整张输入画面**，左上角为原点，`x` 向右、`y` 向下，与分辨率无关。
-- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕与地面水迹 `creeps` 给出可见范围中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）；敌人给出中心点 `x`/`y` 和归一化碰撞箱矩形 `hitbox`（包含 `x_min`/`y_min`/`x_max`/`y_max`，轴对齐矩形）。
+- **坐标含义**：物体在画面中的**中心点**（门取门洞中心；入口、敌人、障碍物、掉落物、宝箱取可见实体中心）。子弹/弹幕与地面水迹 `creeps` 给出可见范围中心点 `x`/`y` 和**归一化包围盒** `x_min`/`y_min`/`x_max`/`y_max`（左上角、右下角，轴对齐矩形）；敌人给出中心点 `x`/`y` 和归一化碰撞箱矩形 `hitbox`（包含 `x_min`/`y_min`/`x_max`/`y_max`，轴对齐矩形）。
 - **缺省值**：
   - 识别不到的标量/子类型填 `null`；
   - 无内容填 `[]`；
@@ -29,7 +29,7 @@
 
 ```json
 {
-  "schema_version": "0.6",
+  "schema_version": "0.8",
   "game_state": "in_game",
 
   "active_items": [
@@ -102,6 +102,10 @@
     "shape": "normal",
     "doors": [
       {"x": 0.50, "y": 0.11, "side": "up", "type_change": "unchanged", "type": null, "state": "open"}
+    ],
+    "entrances": [
+      {"type": "downstairs", "shape": "wombhole", "x": 0.52, "y": 0.35},
+      {"type": "crawlspace", "shape": "ladder", "x": 0.24, "y": 0.42}
     ]
   }
 }
@@ -282,7 +286,7 @@ Found HUD 不显示时整体为 `null`。
 
 障碍物类型种类多且变体外观相近，但房间生成后类型固定、不快速变化；仅在新房间、被破坏/熄灭/解锁、或新生成时变化。单个障碍物消失（被炸毁、熄灭等）表现为不再出现在数组中；可伸缩地刺、可移动 TNT、传送点等的位置变化由坐标处理，类型通常保持 `unchanged`。
 
-> 引擎机制说明：`obstacles[].type` 是**视觉/语义分类**，不是单一引擎枚举。游戏中障碍物分散在 `GridEntityType`（如岩石 `GRID_ROCK*`、坑 `GRID_PIT`、地刺 `GRID_SPIKES*`、TNT、大便、锁、压力板、雕像、传送点 `GRID_TELEPORTER`、柱子、陷阱门、楼梯 `GRID_STAIRS=18`）、`EntityType`（如火堆 `ENTITY_FIREPLACE=33`、可移动 TNT `ENTITY_MOVABLE_TNT=292`）和 `EffectVariant`（如碎土块 `DIRT_PATCH=116`）中；需维护 `(实体/网格类型 + Variant/SubType) -> schema type` 映射表。当前结构只输出类型与位置，未单独建模地刺伸缩、传送点激活、钥匙方块上锁等内部状态。
+> 引擎机制说明：`obstacles[].type` 是**视觉/语义分类**，不是单一引擎枚举。游戏中障碍物分散在 `GridEntityType`（如岩石 `GRID_ROCK*`、坑 `GRID_PIT`、地刺 `GRID_SPIKES*`、TNT、大便、锁、压力板、雕像、传送点 `GRID_TELEPORTER`、柱子等）、`EntityType`（如火堆 `ENTITY_FIREPLACE=33`、可移动 TNT `ENTITY_MOVABLE_TNT=292`）和 `EffectVariant`（如碎土块 `DIRT_PATCH=116`）中；需维护 `(实体/网格类型 + Variant/SubType) -> schema type` 映射表。下层入口与地下室入口不放在 `obstacles` 中，由 `room.entrances` 单独直接识别输出。当前结构只输出类型与位置，未单独建模地刺伸缩、传送点激活、钥匙方块上锁等内部状态。
 
 **`obstacles[].type` 详细列表（Repentance）：**
 
@@ -331,14 +335,43 @@ Found HUD 不显示时整体为 `null`。
 | | `teleporter` | 传送点（Repentance） | 踩上传送到同符号传送点，有激活/未激活状态 |
 | | `rail` | 铁轨（Mines/Ashpit） | 矿车轨道，属于地形 |
 | | `pit` | 沟壑 / 深渊（坑） | 不可步行通过，可飞越；可被推入岩石/大便填平 |
-| | `trapdoor` | 活板门 | 通往下层（`GRID_TRAPDOOR=17`） |
-| | `stairs` | 楼梯 | 通往下层的楼梯（`GRID_STAIRS=18`） |
-| | `crawlspace_hatch` | 通往夹层的暗门 | 夹层入口（活板门带梯子） |
 | | `angel_statue` | 天使雕像 | 常见于天使房 |
 | | `demon_statue` | 恶魔雕像 | 常见于恶魔房 |
 | | `unknown` | 其他/未知 | 兜底 |
 
-依据：灰机 wiki「障碍物」列出的主要类别（石头、大便、火堆、蛛网、炸药桶、地刺、方块、按钮、碎土块、铁轨、传送点，以及活板门/暗门、恶魔/天使雕像、沟壑等）；wiki.gg 的 Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter 各页面。
+依据：灰机 wiki「障碍物」列出的主要类别（石头、大便、火堆、蛛网、炸药桶、地刺、方块、按钮、碎土块、铁轨、传送点，以及恶魔/天使雕像、沟壑等）；wiki.gg 的 Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter 各页面。
+
+### 10.1 `room.entrances[]` 下层入口与地下室入口
+
+数组，每项 `{"type": 枚举, "shape": 枚举, "x": float, "y": float}`，表示当前房间可见的各种下层入口/地下室入口；无入口时输出 `[]`。入口类型、形状与坐标由**主视觉模型每帧直接识别输出**，不使用 `*_change` 延迟识别字段，也不重复出现在 `obstacles` 中。
+
+`type` 枚举：
+
+| 枚举值 | 中文名 | 画面/功能 | 引擎依据 |
+|---|---|---|---|
+| `downstairs` | 下层入口 | 图像上没有梯子的下层入口，通常进入下一楼层；包含不同楼层最终 Boss 后出现的不同形状活板门、Void 入口传送门、天堂光束；例外：`shape=corpse_big` 是 Corpse II Mother Boss 房中央下落口（进入 Mother 战场而非下一楼层） | `GridEntityType.GRID_TRAPDOOR=17`（`GridEntity_TrapDoor`，多数形状）；`shape=light_beam` 为 `EntityType.ENTITY_EFFECT=1000` + `EffectVariant.HEAVEN_LIGHT_DOOR=39` |
+| `crawlspace` | 地下室入口 | 图像上带楼梯/梯子的入口，进入后前往 Crawl Space 特殊夹层；`shape` 固定为 `ladder` | `GridEntityType.GRID_STAIRS=18`（`GridEntity_Stairs`）；实机进入后 `RoomType.ROOM_DUNGEON=16`、`room_index=ROOM_DUNGEON_IDX=-4`、`backdrop=DUNGEON=29` |
+
+`shape` 枚举（`type=downstairs` 可用前 10 项；`type=crawlspace` 固定 `ladder`）：
+
+| 枚举值 | 下层入口形状 | 画面/触发楼层与最终 Boss | 引擎/资源依据 |
+|---|---|---|---|
+| `standard` | 普通活板门 | 默认下层入口；未被特殊形状规则覆盖的多数普通楼层/Boss 房入口（如 Basement、Caves、Depths I、Sheol/Cathedral 系普通活板门等） | `GRID_TRAPDOOR=17` 默认变体；`gfx/grid/Door_11_TrapDoor.anm2` |
+| `wombhole` | 红色血肉子宫洞 | 通往 Womb 的第一/第二层入口活板门；如 Depths II 的 Mom 后与 Womb I 后下层入口（`LevelStage` 6/7 非特殊房间上下文） | `GRID_TRAPDOOR=17` + `gfx/grid/Door_11_Wombhole.anm2` + 默认贴图 `gfx/grid/door_11_wombhole.png`（实机确认红色带刺圆洞） |
+| `wombhole_blue` | 蓝色子宫洞 | `ROOM_BLUE_WOOM_IDX=-8` 的 Entrance Room（背景 `BLUE_WOMB_PASS=27`）内、通往 ???（Blue Womb）楼层的蓝色活板门；Mom's Heart / It Lives 在 30:00 内并满足解锁条件时可达 | `GRID_TRAPDOOR=17` + `Door_11_Wombhole.anm2` + `gfx/grid/door_11_wombhole_blue.png`（实机确认蓝色圆洞） |
+| `corpsehole` | 腐尸洞 | Corpse I（`LevelStage=7` 且 `StageType∈{4,5}`）普通活板门（通往 Corpse II）；以及 Mausoleum/Gehenna II 击败 Mom's Heart 后原 Womb II 入口转变而成的 Corpse 入口 | `GRID_TRAPDOOR=17` + `Door_11_Wombhole.anm2` + `gfx/grid/door_11_corpsehole.png`（实机确认 Corpse I 为暗绿/黑圆洞） |
+| `downpour` | 下水道活板门 | `RoomType.ROOM_SECRET_EXIT=27` 且 `RoomConfig.Subtype=1`（Secret Exit (downpour)，布局 variants=2..6，背景 36）的 Secret Exit 房间内；Basement/Cellar/Burning Basement I/II 最终 Boss 后出现，通往 Downpour/Dross | `GRID_TRAPDOOR=17` + `gfx/grid/trapdoor_downpour.anm2` |
+| `mines` | 矿洞活板门 | `ROOM_SECRET_EXIT=27` 且 `Subtype=2`（Secret Exit (mines)，variants=7..13，背景 23）；Caves/Catacombs/Flooded Caves I/II 或 Downpour/Dross II 最终 Boss 后出现，通往 Mines/Ashpit；源码还会生成 `Trap Door Cover`（Entity 1000.139） | `GRID_TRAPDOOR=17` + `gfx/grid/trapdoor_mines.anm2` |
+| `mausoleum` | 陵墓活板门 | `ROOM_SECRET_EXIT=27` 且 `Subtype=3`（Secret Exit (mausoleum)，variants=14..18，背景 38）；Mines/Ashpit II 或 Depths/Necropolis/Dank Depths I 最终 Boss 后出现（Depths II 的 Mom 后不出现），通往 Mausoleum/Gehenna | `GRID_TRAPDOOR=17` + `gfx/grid/trapdoor_mausoleum.anm2` |
+| `void_portal` | 虚空入口传送门 | `Stage=9`（???）的 `ROOM_THE_VOID_IDX=-9` Entrance Room 内固定入口传送门（Hush 后可开启）；以及 Mom/Mom's Heart/It Lives/Isaac/Satan/???/The Lamb/Mega Satan/Mother 等主要 Boss 后按概率/解锁条件生成、通往 The Void 的 Gateway to The Void | `GRID_TRAPDOOR=17`，`save_state.variant=1`、`var_data=0`；`gfx/grid/VoidTrapdoor.anm2`（实机确认紫色漩涡） |
+| `light_beam` | 天堂光束 | 通往 Cathedral 的光束入口；Mom's Heart / It Lives（Womb II 等）及 Hush 等最终 Boss 后出现 | `EntityType.ENTITY_EFFECT=1000`，`EffectVariant.HEAVEN_LIGHT_DOOR=39`，`subtype=0`；`gfx/1000.039_Heaven Door.anm2` |
+| `corpse_big` | Corpse II Mother 大洞 | Corpse II Mother Boss 房中央大洞；进入后落入 Mother 战场，**不是下一楼层入口**，作为唯一例外形状单独覆盖 | `GRID_TRAPDOOR=17`；`gfx/grid/trapdoor_corpse_big.anm2`；`RoomType.ROOM_BOSS=5` + `RoomConfig.Subtype=88`（Mother，布局 variant=6000），实机 Boss 房内默认存在 |
+| `ladder` | 地下室梯子/楼梯入口 | `type=crawlspace` 专用；带楼梯/梯子的地下室入口，进入 Crawl Space 特殊夹层 | `GRID_STAIRS=18`；进入 `RoomType.ROOM_DUNGEON=16`、`room_index=ROOM_DUNGEON_IDX=-4` |
+
+- `x`/`y` 为入口可见中心点归一化坐标（相对整张输入画面）。
+- 一个房间可以同时出现多种入口，因此使用数组；不要使用 `obstacles` 的 `trapdoor` / `stairs` / `crawlspace_hatch` 旧口径。
+- 楼层/背景主题不是本字段内容：本字段只识别当前房间内的入口对象，不输出所在楼层；但不同形状下层入口是必须覆盖的 case（见 catalog 与数据集计划）。
+- 类型兼容：`type=downstairs` 时 `shape` 取前 10 项（不能是 `ladder`）；`type=crawlspace` 时 `shape` 必须为 `ladder`。
 
 ### 11. 掉落物 `pickups`、收藏品 `pedestal_items`、持有物品 `held_items` 与宝箱 `chests`
 
@@ -496,6 +529,16 @@ Found HUD 不显示时整体为 `null`。
 
 > 说明：表中引擎房间类型/贴图名为反编译与游戏资源核对结果；最终渲染仍可能受楼层主题、事件状态和叠加贴图影响，数据标注阶段需按实际游戏状态做映射。
 
+#### 12.3 `entrances[]`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `type` | enum | `downstairs` = 下层入口（无梯子的下层入口；通常进入下一楼层，`corpse_big` 为 Corpse II Mother Boss 房下落口例外）；`crawlspace` = 地下室入口（带楼梯/梯子，进入 Crawl Space 特殊夹层，`shape` 固定 `ladder`） |
+| `shape` | enum | 入口视觉形状：`standard`、`wombhole`、`wombhole_blue`、`corpsehole`、`downpour`、`mines`、`mausoleum`、`void_portal`、`light_beam`、`corpse_big`（以上仅 `downstairs`）、`ladder`（仅 `crawlspace`） |
+| `x`, `y` | float | 入口可见中心点归一化坐标 |
+
+`room.entrances` 是主视觉模型直接识别的逐帧输出（不走 `type_change` 缓存），与 `obstacles[].type` 中的障碍物身份分类分离。引擎对应关系：多数 `downstairs` 形状对应 `GridEntityType.GRID_TRAPDOOR=17`（具体动画/贴图见 10.1 表），`light_beam` 对应 `EntityEffect 1000.39`（`HEAVEN_LIGHT_DOOR`），`crawlspace` 对应 `GridEntityType.GRID_STAIRS=18`；实机验证从 `GRID_STAIRS` 入口进入后当前房间变为 `ROOM_DUNGEON=16`（`ROOM_DUNGEON_IDX=-4`）的 Crawl Space 夹层。
+
 ### 13. `creeps` 地面水迹（Creep）
 
 数组，每项 `{"x": float, "y": float, "x_min": float, "y_min": float, "x_max": float, "y_max": float}`。表示当前画面中地面上的各种水迹/液体水迹（Creep）。不区分颜色、类型或来源，每片视觉上连续的水迹输出一条，`x`/`y` 为其可见范围中心点，`x_min`/`y_min`/`x_max`/`y_max` 为其可见范围轴对齐包围盒（相对整张画面归一化 `[0,1]`）；无 水迹时输出 `[]`。水迹为动态地面效果，不参与 `*_change` 身份变化检测，由主视觉模型每帧直接输出。
@@ -511,6 +554,6 @@ Found HUD 不显示时整体为 `null`。
 
 ## 五、游戏机制信息来源
 
-- 本地反编译产物：`runs/decompiled/`（基于 v1.7.9b `runs/game/isaac-ng.exe`，含伪代码、字符串表；重点核对 `FUN_006dda40` 门渲染、`FUN_008f98b0` 血量 HUD、`FUN_00908710` Found HUD 数值格式、`FUN_005ed040` 水迹归属判定等）以及游戏随附 Lua 枚举/脚本 `runs/game/resources/scripts/enums.lua`。
+- 本地反编译产物：`runs/decompiled/`（基于 v1.7.9b `runs/game/isaac-ng.exe`，含伪代码、字符串表；重点核对 `FUN_006dda40` 门渲染、`FUN_006eea50` 下层活板门形状/贴图选择（`FUN_0071b600`、`FUN_00718ae0`）、`FUN_008f98b0` 血量 HUD、`FUN_00908710` Found HUD 数值格式、`FUN_005ed040` 水迹归属判定等）以及游戏随附 Lua 枚举/脚本 `runs/game/resources/scripts/enums.lua`。
 - 灰机 wiki「以撒的结合中文维基」：房间、障碍物、掉落物、属性、恶魔房、天使房、水迹等页面（直连受 Cloudflare 限制，使用 Wayback Machine 快照，含 2026 年快照）。
 - 官方英文 wiki（bindingofisaacrebirth.wiki.gg）：Attributes、Health、HUD、Active item、Hearts、Chests、Coins、Bombs、Keys、Batteries、Grab Bag、Obstacles 子页面（Rocks、Poops、Fire Places、Cobwebs、TNT、Spikes、Blocks、Buttons、Dirt Patch、Teleporter）、Champions、Death、Isaac's Last Will、Endings 等页面（当前 Repentance 内容）。

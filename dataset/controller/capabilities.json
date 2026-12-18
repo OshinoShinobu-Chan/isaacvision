@@ -1,0 +1,851 @@
+{
+  "protocol_version": "isaacvision.controller/1",
+  "mod_version": "0.1.0",
+  "schema_target": "0.8",
+  "transport": {
+    "marker": "IVCMD",
+    "version": "1",
+    "response_chunk_size": 1800,
+    "ready_heartbeat_frames": 60,
+    "request_file_pattern": "bridge/ivcmd_<session>_<seq:06d>.lua"
+  },
+  "defaults": {
+    "ready_timeout_s": 10.0,
+    "response_timeout_s": 8.0,
+    "observer_timeout_s": 5.0,
+    "max_retries": 1,
+    "retry_backoff_s": 0.3
+  },
+  "error_codes": {
+    "E_BAD_REQUEST": {
+      "retryable": false,
+      "description": "请求信封、JSON 数据或返回类型不合法"
+    },
+    "E_UNKNOWN_OP": {
+      "retryable": false,
+      "description": "操作不在 controller mod 白名单中（含任意 Lua/渲染/内存类操作）"
+    },
+    "E_INVALID_ARGS": {
+      "retryable": false,
+      "description": "参数类型、范围或组合不合法"
+    },
+    "E_NOT_FOUND": {
+      "retryable": false,
+      "description": "目标实体、网格、门、收藏品或槽位内容不存在"
+    },
+    "E_GAME_STATE": {
+      "retryable": false,
+      "description": "当前不在可操作的游戏内房间状态"
+    },
+    "E_OUT_OF_ROOM": {
+      "retryable": false,
+      "description": "坐标或网格索引超出当前房间范围"
+    },
+    "E_UNSUPPORTED_TARGET": {
+      "retryable": false,
+      "description": "目标类型不支持该操作（例如魅惑非敌人、移除墙/门网格）"
+    },
+    "E_OPERATION_FAILED": {
+      "retryable": false,
+      "description": "原生游戏 API 执行失败或操作后状态未达到目标"
+    },
+    "E_INTERNAL": {
+      "retryable": false,
+      "description": "controller mod 内部异常"
+    },
+    "E_TIMEOUT": {
+      "retryable": true,
+      "description": "宿主等待 mod 响应超时；重试沿用同一 request_id，由 mod 响应缓存避免重复执行"
+    },
+    "E_NO_READY": {
+      "retryable": true,
+      "description": "未在日志中收到 controller mod ready/heartbeat 消息"
+    },
+    "E_OBSERVER_TIMEOUT": {
+      "retryable": true,
+      "description": "未在超时时间内收到操作前/后的 observer 快照"
+    },
+    "E_OBSERVER_MISMATCH": {
+      "retryable": false,
+      "description": "cmd 响应与 observer 快照交叉校验不一致"
+    },
+    "E_MOD_NOT_INSTALLED": {
+      "retryable": false,
+      "description": "目标实例的 game/mods/controller_mod 不存在或未安装"
+    },
+    "E_CAPABILITY_MISMATCH": {
+      "retryable": false,
+      "description": "运行中 mod 汇报的操作白名单与本地 capabilities.json 不一致"
+    },
+    "E_LOG": {
+      "retryable": false,
+      "description": "日志路径解析或命令日志写入失败"
+    }
+  },
+  "operations": {
+    "ping": {
+      "summary": "只读连通性检测，返回 pong=true。",
+      "mutating": false,
+      "validation_rule": "ping",
+      "args": {}
+    },
+    "capabilities": {
+      "summary": "返回当前 mod 实际注册的白名单操作列表；宿主用于与能力清单核对。",
+      "mutating": false,
+      "validation_rule": "capabilities",
+      "args": {}
+    },
+    "scene.clear": {
+      "summary": "按类别清理当前房间实体与网格障碍（默认清理全部类别），保留玩家与墙/门。",
+      "mutating": true,
+      "validation_rule": "scene_clear",
+      "args": {
+        "categories": {
+          "type": "array",
+          "required": false,
+          "max_items": 8,
+          "items": {
+            "type": "string",
+            "enum": [
+              "enemies",
+              "pickups",
+              "bullets",
+              "effects",
+              "familiars",
+              "bombs",
+              "grid",
+              "other"
+            ]
+          },
+          "description": "要清理的类别；省略时清理全部 8 类，显式传入时不能为空或重复。grid 只清理非墙/非门网格。"
+        }
+      }
+    },
+    "spawn_entity": {
+      "summary": "用原生 Isaac.Spawn 在房间世界坐标生成一个实体（拾取物、敌人、跟班、弹幕、特效等）。",
+      "mutating": true,
+      "validation_rule": "spawn_entity",
+      "args": {
+        "type": {
+          "type": "integer",
+          "required": true,
+          "min": 2,
+          "max": 1000,
+          "description": "EntityType 数值；禁止 1（玩家），允许 2~1000。"
+        },
+        "variant": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "description": "实体 Variant。"
+        },
+        "subtype": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "description": "实体 SubType。"
+        },
+        "x": {
+          "type": "number",
+          "required": true,
+          "min": -10000,
+          "max": 10000,
+          "description": "世界坐标 x。"
+        },
+        "y": {
+          "type": "number",
+          "required": true,
+          "min": -10000,
+          "max": 10000,
+          "description": "世界坐标 y。"
+        },
+        "velocity_x": {
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "description": "初始速度 x。"
+        },
+        "velocity_y": {
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": -100,
+          "max": 100,
+          "description": "初始速度 y。"
+        }
+      }
+    },
+    "remove_entity": {
+      "summary": "按 observer 导出的 ptr_hash 精确移除一个房间实体。",
+      "mutating": true,
+      "validation_rule": "remove_entity",
+      "args": {
+        "ptr_hash": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 4294967295,
+          "description": "GetPtrHash 返回值，与 observer 的 ptr_hash 对应。"
+        }
+      }
+    },
+    "spawn_grid_entity": {
+      "summary": "在指定空网格格生成一个网格实体（岩石/坑/地刺/大便/按钮等，含下层入口 GRID_TRAPDOOR=17 与地下室入口 GRID_STAIRS=18）。",
+      "mutating": true,
+      "validation_rule": "spawn_grid_entity",
+      "args": {
+        "grid_index": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 10000,
+          "description": "房间网格索引；必须在房间范围内且当前为空。"
+        },
+        "type": {
+          "type": "integer",
+          "required": true,
+          "min": 1,
+          "max": 30,
+          "description": "GridEntityType 数值（1~30）。"
+        },
+        "variant": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 10000,
+          "description": "网格 Variant。"
+        },
+        "seed": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647,
+          "description": "初始化种子；0=由 mod 自动生成非零种子（避免部分网格类型触发 RNG Seed 为 0 断言）。"
+        },
+        "var_data": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647,
+          "description": "VarData（如钥匙块/压力板等内部数据）。"
+        }
+      }
+    },
+    "remove_grid_entity": {
+      "summary": "按网格索引移除一个非墙/非门网格实体。",
+      "mutating": true,
+      "validation_rule": "remove_grid_entity",
+      "args": {
+        "grid_index": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 10000,
+          "description": "要移除的网格索引；墙(15)与门(16)会被拒绝。"
+        }
+      }
+    },
+    "move_entity": {
+      "summary": "按 ptr_hash 移动实体到房间内世界坐标，可选同时设置速度。",
+      "mutating": true,
+      "validation_rule": "move_entity",
+      "args": {
+        "ptr_hash": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 4294967295,
+          "description": "目标实体 ptr_hash。"
+        },
+        "x": {
+          "type": "number",
+          "required": true,
+          "min": -10000,
+          "max": 10000,
+          "description": "目标世界坐标 x；必须在房间内。"
+        },
+        "y": {
+          "type": "number",
+          "required": true,
+          "min": -10000,
+          "max": 10000,
+          "description": "目标世界坐标 y；必须在房间内。"
+        },
+        "velocity_x": {
+          "type": "number",
+          "required": false,
+          "min": -100,
+          "max": 100,
+          "description": "可选速度 x；只提供一项时另一项保留当前值。"
+        },
+        "velocity_y": {
+          "type": "number",
+          "required": false,
+          "min": -100,
+          "max": 100,
+          "description": "可选速度 y；只提供一项时另一项保留当前值。"
+        }
+      }
+    },
+    "set_entity_charmed": {
+      "summary": "设置敌人魅惑状态：true 调用原生 AddCharmed（来源为玩家），false 清除魅惑/友好标志位。",
+      "mutating": true,
+      "validation_rule": "entity_charmed",
+      "args": {
+        "ptr_hash": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 4294967295,
+          "description": "目标敌人 ptr_hash；目标必须 IsEnemy()==true。"
+        },
+        "charmed": {
+          "type": "boolean",
+          "required": true,
+          "description": "true=施加魅惑，false=清除魅惑状态。"
+        },
+        "duration_frames": {
+          "type": "integer",
+          "required": false,
+          "default": 600,
+          "min": 1,
+          "max": 3600,
+          "description": "charmed=true 时的魅惑持续帧数。"
+        }
+      }
+    },
+    "player.set_active_items": {
+      "summary": "整体设置玩家 4 个主动道具槽；未提供的槽位清空，可选设置各槽充能值。",
+      "mutating": true,
+      "validation_rule": "active_items",
+      "args": {
+        "primary": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 800,
+          "description": "SLOT_PRIMARY 道具 ID；0=空。"
+        },
+        "secondary": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 800,
+          "description": "SLOT_SECONDARY 道具 ID；0=空。"
+        },
+        "pocket": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 800,
+          "description": "SLOT_POCKET 道具 ID；0=空。"
+        },
+        "pocket_single_use": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 800,
+          "description": "SLOT_POCKET2 道具 ID；0=空。"
+        },
+        "primary_charge": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 1000,
+          "description": "主槽原始 GetActiveCharge 值；省略时新设置的非空槽使用满充能。"
+        },
+        "secondary_charge": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 1000,
+          "description": "副槽原始充能值。"
+        },
+        "pocket_charge": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 1000,
+          "description": "口袋槽原始充能值。"
+        },
+        "pocket_single_use_charge": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 1000,
+          "description": "单次口袋槽原始充能值。"
+        }
+      }
+    },
+    "player.set_health": {
+      "summary": "设置玩家原始血量计数器（与 observer player.health 字段一致）；未提供的字段保持当前值，内部通过清空后按目标重建并校验。",
+      "mutating": true,
+      "validation_rule": "health",
+      "require_any_of": [
+        "hearts",
+        "max_hearts",
+        "soul_hearts",
+        "black_hearts",
+        "bone_hearts",
+        "rotten_hearts",
+        "broken_hearts",
+        "golden_hearts",
+        "eternal_hearts",
+        "jar_hearts"
+      ],
+      "args": {
+        "hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 48,
+          "description": "GetHearts 原始值（含腐心占用的半心填充）；必须 <= max_hearts。"
+        },
+        "max_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 48,
+          "description": "GetMaxHearts 原始半心容器总数。"
+        },
+        "soul_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 48,
+          "description": "GetSoulHearts 原始值（含黑心）。"
+        },
+        "black_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 48,
+          "description": "GetBlackHearts 原始值；必须 <= soul_hearts。"
+        },
+        "bone_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 12,
+          "description": "GetBoneHearts 原始值。"
+        },
+        "rotten_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 12,
+          "description": "GetRottenHearts 原始值；每颗占用 2 个 hearts 半心填充。"
+        },
+        "broken_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 12,
+          "description": "GetBrokenHearts 原始值。"
+        },
+        "golden_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 12,
+          "description": "GetGoldenHearts 原始值。"
+        },
+        "eternal_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 1,
+          "description": "GetEternalHearts 原始值（0/1 半颗永恒心；值为 2 会被游戏自动换为红心容器）。"
+        },
+        "jar_hearts": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 8,
+          "description": "GetJarHearts 原始值。"
+        }
+      }
+    },
+    "player.set_resources": {
+      "summary": "设置玩家资源（硬币/炸弹/钥匙/特殊资源），未提供字段保持不变。",
+      "mutating": true,
+      "validation_rule": "resources",
+      "require_any_of": [
+        "coins",
+        "bombs",
+        "keys",
+        "golden_key",
+        "golden_bomb",
+        "giga_bombs",
+        "soul_charges",
+        "blood_charges",
+        "poop_mana"
+      ],
+      "args": {
+        "coins": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 999,
+          "description": "GetNumCoins 目标值。"
+        },
+        "bombs": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 99,
+          "description": "GetNumBombs 目标值。"
+        },
+        "keys": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 99,
+          "description": "GetNumKeys 目标值。"
+        },
+        "golden_key": {
+          "type": "boolean",
+          "required": false,
+          "description": "HasGoldenKey 目标状态。"
+        },
+        "golden_bomb": {
+          "type": "boolean",
+          "required": false,
+          "description": "HasGoldenBomb 目标状态。"
+        },
+        "giga_bombs": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 1,
+          "description": "GetNumGigaBombs 目标状态（实机 API 表现为 0/1）。"
+        },
+        "soul_charges": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 99,
+          "description": "GetSoulCharge 目标值（宿主按原生 SetSoulCharge 设置）。"
+        },
+        "blood_charges": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 99,
+          "description": "GetBloodCharge 目标值（宿主按原生 SetBloodCharge 设置）。"
+        },
+        "poop_mana": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 9,
+          "description": "GetPoopMana 目标值。"
+        }
+      }
+    },
+    "player.set_stats": {
+      "summary": "设置玩家原始属性（observer player.stats_raw 对应字段）。",
+      "mutating": true,
+      "validation_rule": "stats",
+      "require_any_of": [
+        "move_speed",
+        "fire_delay",
+        "max_fire_delay",
+        "damage",
+        "tear_range",
+        "shot_speed",
+        "luck",
+        "tear_height",
+        "tear_falling_speed",
+        "tear_falling_acceleration"
+      ],
+      "args": {
+        "move_speed": {
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "max": 10,
+          "description": "EntityPlayer.MoveSpeed。"
+        },
+        "fire_delay": {
+          "type": "number",
+          "required": false,
+          "min": -10,
+          "max": 100,
+          "description": "EntityPlayer.FireDelay。"
+        },
+        "max_fire_delay": {
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "max": 100,
+          "description": "EntityPlayer.MaxFireDelay。"
+        },
+        "damage": {
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "max": 100,
+          "description": "EntityPlayer.Damage。"
+        },
+        "tear_range": {
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "max": 2000,
+          "description": "EntityPlayer.TearRange。"
+        },
+        "shot_speed": {
+          "type": "number",
+          "required": false,
+          "min": 0,
+          "max": 10,
+          "description": "EntityPlayer.ShotSpeed。"
+        },
+        "luck": {
+          "type": "number",
+          "required": false,
+          "min": -100,
+          "max": 100,
+          "description": "EntityPlayer.Luck。"
+        },
+        "tear_height": {
+          "type": "number",
+          "required": false,
+          "min": -100,
+          "max": 100,
+          "description": "EntityPlayer.TearHeight。"
+        },
+        "tear_falling_speed": {
+          "type": "number",
+          "required": false,
+          "min": -100,
+          "max": 100,
+          "description": "EntityPlayer.TearFallingSpeed。"
+        },
+        "tear_falling_acceleration": {
+          "type": "number",
+          "required": false,
+          "min": -100,
+          "max": 100,
+          "description": "EntityPlayer.TearFallingAcceleration。"
+        }
+      }
+    },
+    "player.set_card": {
+      "summary": "设置玩家口袋槽卡牌/符文 ID（Card 枚举，0 清空）。",
+      "mutating": true,
+      "validation_rule": "card",
+      "args": {
+        "slot": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 3,
+          "description": "口袋槽索引；必须小于当前 max_pocket_items。"
+        },
+        "card_id": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 1000,
+          "description": "Card 枚举值；0=清空。"
+        }
+      }
+    },
+    "player.set_pill": {
+      "summary": "设置玩家口袋槽药丸颜色 ID（PillColor 枚举，0 清空）。",
+      "mutating": true,
+      "validation_rule": "pill",
+      "args": {
+        "slot": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 3,
+          "description": "口袋槽索引；必须小于当前 max_pocket_items。"
+        },
+        "pill_color": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 14,
+          "description": "PillColor 枚举值；0=清空。"
+        }
+      }
+    },
+    "player.set_trinkets": {
+      "summary": "整体设置玩家饰品列表（按槽位顺序，空数组清空）；数量不能超过当前 max_trinkets。",
+      "mutating": true,
+      "validation_rule": "trinkets",
+      "args": {
+        "trinket_ids": {
+          "type": "array",
+          "required": true,
+          "max_items": 4,
+          "items": {
+            "type": "integer",
+            "min": 1,
+            "max": 1000
+          },
+          "description": "按槽位顺序排列的非零 TrinketType ID；[] 表示清空全部饰品。"
+        }
+      }
+    },
+    "player.add_collectible": {
+      "summary": "调用原生 AddCollectible 添加背包道具（可触发原生跟班/效果与道具数变化）。",
+      "mutating": true,
+      "validation_rule": "add_collectible",
+      "args": {
+        "item_id": {
+          "type": "integer",
+          "required": true,
+          "min": 1,
+          "max": 800,
+          "description": "CollectibleType ID。"
+        },
+        "charge": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 1000,
+          "description": "AddCollectible 的 Charge 参数。"
+        },
+        "add_consumables": {
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "AddCollectible 的 AddConsumables 参数。"
+        }
+      }
+    },
+    "player.remove_collectible": {
+      "summary": "调用原生 RemoveCollectible 移除一个已持有道具。",
+      "mutating": true,
+      "validation_rule": "remove_collectible",
+      "args": {
+        "item_id": {
+          "type": "integer",
+          "required": true,
+          "min": 1,
+          "max": 800,
+          "description": "要移除的 CollectibleType ID。"
+        }
+      }
+    },
+    "player.use_active_item": {
+      "summary": "触发指定主动槽当前道具的原生 UseActiveItem 效果。",
+      "mutating": true,
+      "validation_rule": "use_active_item",
+      "args": {
+        "slot": {
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 3,
+          "description": "主动槽索引（0~3）；槽位为空返回 E_NOT_FOUND。"
+        },
+        "show_anim": {
+          "type": "boolean",
+          "required": false,
+          "default": true,
+          "description": "ShowAnim 参数。"
+        },
+        "keep_active_item": {
+          "type": "boolean",
+          "required": false,
+          "default": false,
+          "description": "KeepActiveItem 参数。"
+        }
+      }
+    },
+    "room.set_state": {
+      "summary": "设置当前房间可写状态（clear / ambush_done / sacrifice_done）。",
+      "mutating": true,
+      "validation_rule": "room_state",
+      "require_any_of": [
+        "clear",
+        "ambush_done",
+        "sacrifice_done"
+      ],
+      "args": {
+        "clear": {
+          "type": "boolean",
+          "required": false,
+          "description": "Room:SetClear 目标值。"
+        },
+        "ambush_done": {
+          "type": "boolean",
+          "required": false,
+          "description": "Room:SetAmbushDone 目标值。"
+        },
+        "sacrifice_done": {
+          "type": "boolean",
+          "required": false,
+          "description": "Room:SetSacrificeDone 目标值。"
+        }
+      }
+    },
+    "door.set_state": {
+      "summary": "设置当前房间指定门槽的开关、上锁与当前/目标房间类型。",
+      "mutating": true,
+      "validation_rule": "door_state",
+      "require_any_of": [
+        "open",
+        "locked",
+        "current_room_type",
+        "target_room_type"
+      ],
+      "args": {
+        "slot": {
+          "type": "integer",
+          "required": true,
+          "min": 0,
+          "max": 7,
+          "description": "DoorSlot 0~7。"
+        },
+        "open": {
+          "type": "boolean",
+          "required": false,
+          "description": "true 调用门 Open()，false 调用 Close(true)；不能与 locked=true 同时指定。"
+        },
+        "locked": {
+          "type": "boolean",
+          "required": false,
+          "description": "门锁定状态（SetLocked）；locked=true 且省略 open 时会同时关门。"
+        },
+        "current_room_type": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 29,
+          "description": "SetRoomTypes 的 CurrentRoomType。"
+        },
+        "target_room_type": {
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 29,
+          "description": "SetRoomTypes 的 TargetRoomType。"
+        }
+      }
+    }
+  }
+}

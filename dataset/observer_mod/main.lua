@@ -6,13 +6,13 @@
 -- Isaac.DebugString; dataset/observer/ (transport.py) extracts them from the game log.
 --
 -- Export protocol: docs/observer_export.md
--- Target model schema: schema_version 0.6
+-- Target model schema: schema_version 0.8
 
 local mod = RegisterMod("IsaacVision Observer", 1)
 
 local PROTO = "isaacvision.observer/1"
 local MOD_VERSION = "0.1.0"
-local SCHEMA_TARGET = "0.6"
+local SCHEMA_TARGET = "0.8"
 
 local SESSION_ID = 0
 pcall(function() SESSION_ID = math.floor(Isaac.GetTime()) end)
@@ -679,6 +679,7 @@ local function build_grid_entity(room, idx, ge)
     collision_class = prop_num(ge, "CollisionClass"),
     grid_collision = num(call1(room, "GetGridCollision", idx)),
     save_state = NULL,
+    sprite_file = NULL,
   }
   local ok, desc = pcall(function() return ge:GetSaveState() end)
   if ok and desc ~= nil then
@@ -692,6 +693,14 @@ local function build_grid_entity(room, idx, ge)
       initialized = prop_bool(desc, "Initialized"),
       variable_seed = prop_num(desc, "VariableSeed"),
     }
+  end
+  -- Read-only animation path hint for entrance shape mapping (e.g. trapdoor variants).
+  local oks, spr = pcall(function() return ge:GetSprite() end)
+  if oks and spr ~= nil then
+    local okf, fname = pcall(function() return spr:GetFilename() end)
+    if okf and type(fname) == "string" then
+      out.sprite_file = fname
+    end
   end
   return out
 end
@@ -772,7 +781,21 @@ local function build_room(room, level)
       shop_item_idx = prop_num(desc, "ShopItemIdx"),
       shop_item_discount_idx = prop_num(desc, "ShopItemDiscountIdx"),
       delirium_distance = prop_num(desc, "DeliriumDistance"),
+      config_type = NULL,
+      config_variant = NULL,
+      config_subtype = NULL,
+      config_name = NULL,
     }
+    local okdata, data = pcall(function() return desc.Data end)
+    if okdata and data ~= nil then
+      out.descriptor.config_type = prop_num(data, "Type")
+      out.descriptor.config_variant = prop_num(data, "Variant")
+      out.descriptor.config_subtype = prop_num(data, "Subtype")
+      local okname, name = pcall(function() return data.Name end)
+      if okname and type(name) == "string" then
+        out.descriptor.config_name = name
+      end
+    end
   end
 
   for slot = 0, 7 do

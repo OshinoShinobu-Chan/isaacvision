@@ -135,6 +135,8 @@ uv run python scripts/isaac_instance.py stop smoke
 
 如需进入游戏内验证，可参考 `docs/runtime_env.md` 的按键导航步骤；启动时实例会把全解锁模板复制到独立前缀的 `Documents/My Games/Binding of Isaac Repentance/`，并自动把 `options.ini` 中 `EnableMods=1`、`EnableDebugConsole=1`、`SteamCloud=0` 写好。
 
+数据采集使用的只读 observer mod 与白名单 controller mod 见 `docs/observer_export.md`、`docs/controller_bridge.md`；两者安装到 `runs/game/mods/` 后，新实例会自动通过硬链接克隆加载。
+
 ## 4. 多实例与并行采集注意事项
 
 - 每个实例独占一个 Xvfb display 和独立 Wine 前缀/存档副本，并通过硬链接共享只读的 Wine 系统文件与游戏资源；不要手动让多个实例共用同一个前缀或存档目录。
@@ -160,6 +162,6 @@ uv run python scripts/isaac_instance.py stop smoke
 ## 6. 目录与版本说明
 
 - 游戏版本：The Binding of Isaac: Repentance `v1.7.9b`（AppID 250900）。
-- 模型输出 schema：`schema_version = 0.6`（见 `docs/model_output.md`、`schema/model_output.schema.json`）。
+- 模型输出 schema：`schema_version = 0.8`（见 `docs/model_output.md`、`schema/model_output.schema.json`）。
 - 本指南对应的 Git 仓库内容以当前分支最新提交为准；运行环境包与全解锁模板的校验信息见 `runs/templates/full_unlock/manifest.json`。
 - 迁移完成后，后续实现/采集步骤按仓库内设计计划继续进行。

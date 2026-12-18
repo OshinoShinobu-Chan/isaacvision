@@ -3,7 +3,7 @@
 本文件描述 `dataset/observer_mod/` 的只读运行时状态导出器、日志传输协议、JSON 结构，以及截图与状态帧的对齐接口。
 
 - 协议：`isaacvision.observer/1`
-- 目标模型输出：`schema_version = 0.6`（`schema/model_output.schema.json`）
+- 目标模型输出：`schema_version = 0.8`（`schema/model_output.schema.json`）
 - 状态导出 JSON Schema：`schema/observer_state.schema.json`
 - 实现：`dataset/observer_mod/main.lua`、`dataset/observer/`（CLI 与工具包：`transport.py`、`validation.py`、`align.py`、`replay.py`、`cli.py`）
 - 导出样例：`docs/examples/observer/observer_state_sample.json`、`docs/examples/observer/observer_alignment_sample.json`
@@ -56,7 +56,7 @@ uv run python -m dataset.observer collect \
 | 字段 | 说明 |
 |---|---|
 | `proto` | 固定 `"isaacvision.observer/1"` |
-| `mod_version` / `schema_target` | mod 版本 / 目标模型输出 schema `"0.6"` |
+| `mod_version` / `schema_target` | mod 版本 / 目标模型输出 schema `"0.8"` |
 | `session`, `export_seq`, `export_reason` | 会话 ID、快照序号、导出原因（`game_started` / `new_room` / `new_level` / `periodic`） |
 | `frame`, `isaac_frame`, `room_frame` | `Game():GetFrameCount()` / `Isaac.GetFrameCount()` / `Room:GetFrameCount()` |
 | `time_ms` | `Isaac.GetTime()` 毫秒时间戳（单调时钟，用于时间对齐） |
@@ -105,9 +105,9 @@ uv run python -m dataset.observer collect \
 
 - `shape`、`type`、`backdrop`、`config_stage`、`grid_width`/`grid_height`/`grid_size`；
 - `top_left`、`bottom_right`、`center` 投影几何；
-- `descriptor`：当前 `RoomDescriptor` 原始字段（`grid_index`、`display_flags`、`visited_count`、`clear`、`poop_count`、`pits_count`、种子、暗室距离等）；
+- `descriptor`：当前 `RoomDescriptor` 原始字段（`grid_index`、`display_flags`、`visited_count`、`clear`、`poop_count`、`pits_count`、种子、暗室距离等），并附带只读的 `RoomDescriptor.Data` 配置字段 `config_type`/`config_variant`/`config_subtype`/`config_name`（用于区分 Secret Exit 子类型 `1/2/3`、Corpse II Mother Boss 房 `subtype=88` 等入口形状上下文）；
 - `doors[]`：遍历 `DoorSlot` 0~7 的 `room:GetDoor(slot)`，包含 `slot`、`slot_name`、`side`、`position`、`grid_index`、`variant`、`state`、`previous_state`/`previous_variant`、`target_room_index`、`target_room_type`、`current_room_type`、`locked`、`busted`、`is_open`、`extra_visible`、门动画名与 `save_state`。注意引擎会返回隐藏门（如未发现的隐藏房/暗门），标签阶段需按游戏可见性规则过滤；
-- `grid_entities[]`：`room:GetGridEntity(idx)` 中除空项与墙（`GRID_WALL=15`，可用配置打开）外的网格实体，包含 `grid_index`、`type`、`variant`、`position`、`grid_collision`、`save_state`（`state`、`var_data`、种子等）。岩石/大便/地刺/坑/TNT/压力板/传送点/活板门/楼梯/雕像/铁轨等障碍物由该原始字段在标签阶段映射。
+- `grid_entities[]`：`room:GetGridEntity(idx)` 中除空项与墙（`GRID_WALL=15`，可用配置打开）外的网格实体，包含 `grid_index`、`type`、`variant`、`position`、`grid_collision`、`save_state`（`state`、`var_data`、种子等）以及只读动画路径提示 `sprite_file`（`GridEntity:GetSprite():GetFilename()`）。岩石/大便/地刺/坑/TNT/压力板/传送点/雕像/铁轨等障碍物由该原始字段在标签阶段映射；其中 `GRID_TRAPDOOR=17` 映射为 `room.entrances` 的不同形状下层入口，`GRID_STAIRS=18` 映射为 `type=crawlspace`、`shape=ladder` 的地下室入口（入口均不进入 `obstacles`）。
 
 `room.devil_chance` / `room.angel_chance` / `room.planetarium_chance` 是引擎 API 原始返回值，标签阶段按 HUD 显示口径与 Duality 规则映射。
 
@@ -137,6 +137,10 @@ uv run python -m dataset.observer collect \
 - 子弹/弹幕 = `tear` / `projectile` / `laser` / `knife` 原始实体字段；
 - 拾取物/宝箱/底座道具 = `pickup` 实体（`variant` + `subtype` 与 `pickup` 字段）；
 - 障碍物 = `grid_entities[]` 与实体（如 fireplace/movable TNT 等 `EntityType` 障碍物）；
+- 下层入口/地下室入口标签阶段映射到 `room.entrances[]`（`type`/`shape`/`x`/`y`），不放入 `obstacles[]`：
+  - `grid_entities[]` 中 `type=17`（`GRID_TRAPDOOR`）：`sprite_file` 为 `gfx/grid/Door_11_TrapDoor.anm2` → `downstairs/standard`；为 `gfx/grid/Door_11_Wombhole.anm2` 时按上下文区分红色 `wombhole`（`LevelStage` 6/7 非特殊状态）、蓝色 `wombhole_blue`（`room_index=ROOM_BLUE_WOOM_IDX=-8`）与 `corpsehole`（`StageType` 4/5 的 Corpse I 或 Mausoleum/Gehenna II 击败 Mom's Heart 后）；为 `trapdoor_downpour.anm2`/`trapdoor_mines.anm2`/`trapdoor_mausoleum.anm2` 时按 `room.type=ROOM_SECRET_EXIT=27` 与 `descriptor.config_subtype=1/2/3` 映射 `downpour`/`mines`/`mausoleum`；为 `VoidTrapdoor.anm2`（`save_state.variant=1` 或 `Stage=9` + `ROOM_THE_VOID_IDX=-9`）→ `void_portal`；为 `trapdoor_corpse_big.anm2`（`RoomType.ROOM_BOSS=5` + `descriptor.config_subtype=88` Mother）→ `corpse_big`（非下一层例外形状）；
+  - `type=18`（`GRID_STAIRS=18`，带楼梯/梯子入口）→ `crawlspace/ladder`（进入 `ROOM_DUNGEON=16` / `ROOM_DUNGEON_IDX=-4` 的 Crawl Space 夹层）；
+  - `entities[]` 中 `kind=="effect"`、`type=1000`、`variant=39`、`subtype=0`（`EffectVariant.HEAVEN_LIGHT_DOOR`）→ `downstairs/light_beam`（通往 Cathedral 的天堂光束）；
 - 水迹 = `effect` 实体（`variant` 属于 `EffectVariant` 水迹集合）及 `is_player_creep` 提示；标签阶段不区分颜色，只输出范围包围盒。
 - 角色跟班 = `kind=="familiar"`（`Type=3`，`EntityFamiliar`）的可见实体；包含普通跟随、延迟跟班、环绕物、Wisp/Dip 等所有跟班，标签阶段只输出其位置 `x`/`y`。
 
