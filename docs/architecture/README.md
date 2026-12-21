@@ -9,7 +9,7 @@
 - [外部上下文契约](contracts/external.md)：`ExternalContext` / `ExternalValues` 的用途、注意事项与字段语义（含当前玩家角色 `player_character_id`）。
 - [几何与坐标契约](contracts/geometry.md)：`CoordinateSpace` / `Box` / `Point` / `CropSpec` 的坐标约定与字段语义。
 - [任务契约](contracts/tasks.md)：`TaskStatus` / `TargetRef` / `TargetCandidate` / `TaskRoute` / `TaskRequest` / `RecognizedFragment` / `ModuleIssue` / `TaskResult` 的执行状态、关联、路由请求、识别结果与字段语义。
-- [HUD 信息处理](hud/README.md)：HUD 布局、裁剪、mask 与识别相关文档的入口。
+- [HUD 信息处理](hud/README.md)：HUD 布局、裁剪与识别相关文档的入口。
   - [HUD 480p 布局配置说明](hud/layout_480p.md)：`configs/hud/layout_480p.json` 的坐标基准、各区域/槽位/掩码的来源依据与待校准边界。
 
 ## 当前状态
