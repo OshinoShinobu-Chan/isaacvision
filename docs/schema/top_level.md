@@ -1,6 +1,6 @@
 # 多模型输出协议顶层设计
 
-- 协议版本：`schema_version = 1.0`
+- 协议版本：`schema_version = 1.7`
 - 对应 JSON Schema：`schema/model_output.schema.json`
 - 目标游戏：《以撒的结合：忏悔》（The Binding of Isaac: Repentance）**v1.7.9b**
 - 范围：**仅单人游戏**；不包含《忏悔+》及其他版本内容。
@@ -13,6 +13,9 @@
 - **只输出最终识别结果**：不包含模型名称、裁剪区域、置信度、中间框选结果等运行过程信息（这些属于后续中间结果格式）。
 - **单帧自包含**：每帧完整输出所有当前帧状态；不再使用 `*_change` 身份变化状态或跨帧缓存回填；对象消失即不再出现在对应数组中。
 - **不输出未纳入识别范围的内容**：如面向方向、纯外观换装、房间背景主题、纯视觉粒子/临时特效、世界空间展示文字、游戏时间/记分/提示通知等。
+- **直接显示文字的信息不进行视觉识别**：商店商品硬币钱数、基础资源数量、额外生命计数文本等，允许直接从游戏读取或由程序回填，不要求视觉模型 OCR；但钥匙/炸弹金色状态、全部卡牌/符文/魂石/口袋主动道具类别、药丸外观与红心/魂心资源交易情况仍属视觉识别范围（对应字段即使含文字展示，也不得据此排除）。
+- **药丸仅输出外观**：前端只输出药丸外观（`pill.color_id`、`pill.giant` 等），不输出实际药丸功能/效果及识别状态；药丸外观与功能的映射关系由后端程序自行维护。
+- **当前玩家角色可由外部上下文提供**：`ExternalValues.player_character_id` 由 mod 从游戏直接读取当前主角色身体 `PlayerType`（0~40），不由视觉模型识别；角色专属 HUD 输出形态据此选择（18=Bethany 灵魂充能、36=Tainted Bethany 血液充能、25=Tainted ??? 便便计数与 6 格效果队列、21=Tainted Isaac 被动道具槽位列表；其他角色或未知时不输出角色专属结构）。
 - **顶层字段固定**：根对象始终包含全部顶层字段；非游戏内画面或无法判断画面类型时，第 2~8 类字段统一为 `null`。
 - **所有识别字段可空**：除 `schema_version` 等协议元信息外，凡由模型识别得到的字段均允许 `null`，表示识别失败、被遮挡/不可见、无法判断或当前不适用。
 
@@ -20,7 +23,7 @@
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.7",
   "screen": {
     "playable": true
   },
@@ -64,13 +67,13 @@
 }
 ```
 
-`schema_version` 固定为字符串 `"1.0"`。
+`schema_version` 固定为字符串 `"1.7"`。
 
 ## 顶层字段与分类对应关系
 
 | 顶层字段 | 对应分类 | 类型 | 当前状态 |
 |---|---|---|---|
-| `schema_version` | 协议元信息 | string | 固定 `"1.0"` |
+| `schema_version` | 协议元信息 | string | 固定 `"1.7"` |
 | `screen` | 第 1 类 全局画面与界面 | object / null | 已确认并写入 schema |
 | `hud` | 第 2 类 固定 HUD 与叠加信息 | object / null | 已确认并写入 schema |
 | `friendly_units` | 第 3 类 玩家与友方单位 | object / null | 已确认并写入 schema |
@@ -131,10 +134,12 @@
 - `screen.playable = false`：非游戏内画面，第 2~8 类统一为 `null`。
 - `screen.playable = null`：无法判断画面类型，第 2~8 类统一为 `null`。
 
-### 4. 程序回填字段
+### 4. 程序回填与直接读取字段
 
-- 药丸同时输出**外观类型**（模型视觉识别）与**实际类型**（程序按本局种子相关的外观→实际映射回填），两项均进入最终输出。
-- 小地图的“当前是否打开大地图”由外部信息提供（`map.big_map_open`），视觉模型不重复判断。
+- **直接显示文字的信息不进行视觉识别**：画面中直接显示文字/数字的部分——商店中显示的物品硬币钱数（`pedestal_items[].price.coins`）、基础资源数量（`hud.resources` 的 `coins`/`bombs`/`keys`）及角色专属计数数字（`resources.character_specific` 的 `soul_charges`/`blood_charges`/`poop_mana`）以及额外生命计数文本（`hud.health.extra_lives`）——不由视觉模型识别，允许直接从游戏中读取值或由程序回填；直接值缺失时字段为 `null`。该规则不改变对应字段在最终输出中的存在与可空语义。
+- **仍必须由视觉识别的非文本/例外内容**：钥匙和炸弹是否为金色状态及 Giga Bomb 图标状态（`hud.resources.golden_key`/`golden_bomb`/`giga_bomb`）；Tainted ??? 的 6 格粪便效果队列图标/高亮与括号状态（`resources.character_specific.poop_spell_slots`）；Tainted Isaac 被动道具槽位列表图标、空槽灰点与选中括号（`hud.passive_items`）；全部卡牌/符文/魂石/口袋主动道具的类别与身份（`hud.pocket` 中 `kind`、`card_id`、`card_back`、`rune_back`、`item_id` 等）；药丸外观（`pill.color_id`、`pill.giant` 等颜色/大小外观）；使用红心或魂心资源交易的情况（`price.kind` 的 `hearts`/`soul_hearts`/`hearts_and_soul_hearts`/`free_heart` 及对应 `hearts`/`soul_hearts` 数量）。不得因相关位置出现名称/数字文字而将上述字段排除出识别范围。
+- 前端药丸字段仅输出**外观**（`pill.color_id`/`pill.giant` 等，由视觉模型识别）；不输出实际药丸功能/效果及识别状态字段，药丸外观与功能的映射关系由后端程序自行维护。
 - 主动道具 `charge_mode` 由程序根据 `item_id` 查询本地 `ItemConfig`/`items.xml` 回填，不由视觉模型凭外观猜测。
 - 主动道具 `extra_hud` 的**有无**及每个条目的 `kind` 由程序根据 `item_id` 查表回填；视觉模型只识别各条目的 `count` 与 `active`。
+- **当前玩家角色与角色专属 HUD 形态**：`ExternalValues.player_character_id` 由 mod 从游戏直接读取主角色 `PlayerType`，不由视觉模型识别；`hud.resources.character_specific` 的变体（`soul_charges`/`blood_charges`/`poop`）和 `hud.passive_items` 的有无据此选择，未提供或未知时保持 `null`，不凭画面猜测。`player_units[].character_id` 中主角色身体的值同样允许由该外部字段或游戏直读回填，不要求视觉模型识别。
 - 默认 HUD 开启，默认不显示游戏时间和记分；未识别内容不设字段。

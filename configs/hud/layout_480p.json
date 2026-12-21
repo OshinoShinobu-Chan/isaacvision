@@ -1,0 +1,518 @@
+{
+  "layout_version": "480p-v1",
+  "reference_profile": "480p",
+  "reference_width": 854,
+  "reference_height": 480,
+  "regions": [
+    {
+      "region_id": "health",
+      "output_scope": "/hud/health",
+      "task_type": "hud_health",
+      "box_480p": {
+        "x_min": 112,
+        "y_min": 24,
+        "x_max": 328,
+        "y_max": 112
+      }
+    },
+    {
+      "region_id": "active_items_top_left",
+      "output_scope": "/hud/active_items",
+      "task_type": "hud_active_item_slot",
+      "box_480p": {
+        "x_min": 12,
+        "y_min": 16,
+        "x_max": 124,
+        "y_max": 98
+      },
+      "slots": [
+        {
+          "slot_id": "active_primary",
+          "box_480p": {
+            "x_min": 57,
+            "y_min": 16,
+            "x_max": 124,
+            "y_max": 98
+          },
+          "slot_value": "primary",
+          "role": "active_item"
+        },
+        {
+          "slot_id": "active_secondary",
+          "box_480p": {
+            "x_min": 12,
+            "y_min": 16,
+            "x_max": 60,
+            "y_max": 66
+          },
+          "slot_value": "secondary",
+          "role": "active_item"
+        }
+      ]
+    },
+    {
+      "region_id": "pocket",
+      "output_scope": "/hud/pocket",
+      "task_type": "hud_pocket_slot",
+      "box_480p": {
+        "x_min": 758,
+        "y_min": 370,
+        "x_max": 826,
+        "y_max": 474
+      },
+      "slots": [
+        {
+          "slot_id": "pocket_front",
+          "box_480p": {
+            "x_min": 758,
+            "y_min": 406,
+            "x_max": 826,
+            "y_max": 474
+          },
+          "slot_value": "front",
+          "role": "pocket_slot"
+        },
+        {
+          "slot_id": "pocket_middle",
+          "box_480p": {
+            "x_min": 781,
+            "y_min": 390,
+            "x_max": 826,
+            "y_max": 432
+          },
+          "slot_value": "middle",
+          "role": "pocket_slot"
+        },
+        {
+          "slot_id": "pocket_back",
+          "box_480p": {
+            "x_min": 781,
+            "y_min": 370,
+            "x_max": 826,
+            "y_max": 412
+          },
+          "slot_value": "back",
+          "role": "pocket_slot"
+        }
+      ]
+    },
+    {
+      "region_id": "held_trinkets",
+      "output_scope": "/hud/held_items/trinkets",
+      "task_type": "hud_trinket_slot",
+      "box_480p": {
+        "x_min": 38,
+        "y_min": 340,
+        "x_max": 160,
+        "y_max": 464
+      },
+      "slots": [
+        {
+          "slot_id": "trinket_0",
+          "box_480p": {
+            "x_min": 86,
+            "y_min": 388,
+            "x_max": 160,
+            "y_max": 464
+          },
+          "slot_value": 0,
+          "role": "trinket"
+        },
+        {
+          "slot_id": "trinket_1",
+          "box_480p": {
+            "x_min": 38,
+            "y_min": 340,
+            "x_max": 112,
+            "y_max": 416
+          },
+          "slot_value": 1,
+          "role": "trinket"
+        }
+      ]
+    },
+    {
+      "region_id": "resources",
+      "output_scope": "/hud/resources",
+      "task_type": "hud_resources",
+      "box_480p": {
+        "x_min": 40,
+        "y_min": 114,
+        "x_max": 70,
+        "y_max": 164
+      },
+      "slots": [
+        {
+          "slot_id": "resources_bomb_icon",
+          "box_480p": {
+            "x_min": 40,
+            "y_min": 114,
+            "x_max": 70,
+            "y_max": 142
+          },
+          "slot_value": null,
+          "role": "resource_bomb_icon"
+        },
+        {
+          "slot_id": "resources_key_icon",
+          "box_480p": {
+            "x_min": 48,
+            "y_min": 140,
+            "x_max": 66,
+            "y_max": 164
+          },
+          "slot_value": null,
+          "role": "resource_key_icon"
+        }
+      ]
+    },
+    {
+      "region_id": "passive_items",
+      "output_scope": "/hud/passive_items/slots",
+      "task_type": "hud_passive_item_slot",
+      "box_480p": {
+        "x_min": 116,
+        "y_min": 90,
+        "x_max": 268,
+        "y_max": 146
+      },
+      "slots": [],
+      "variant_rule": {
+        "selector_field": "player_character_id",
+        "variants": [
+          {
+            "variant_id": "tainted_isaac",
+            "when_value": 21,
+            "box_480p": {
+              "x_min": 116,
+              "y_min": 90,
+              "x_max": 268,
+              "y_max": 146
+            },
+            "slots": [
+              {
+                "slot_id": "passive_item_0",
+                "box_480p": {
+                  "x_min": 116,
+                  "y_min": 90,
+                  "x_max": 148,
+                  "y_max": 122
+                },
+                "slot_value": 0,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_1",
+                "box_480p": {
+                  "x_min": 140,
+                  "y_min": 90,
+                  "x_max": 172,
+                  "y_max": 122
+                },
+                "slot_value": 1,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_2",
+                "box_480p": {
+                  "x_min": 164,
+                  "y_min": 90,
+                  "x_max": 196,
+                  "y_max": 122
+                },
+                "slot_value": 2,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_3",
+                "box_480p": {
+                  "x_min": 188,
+                  "y_min": 90,
+                  "x_max": 220,
+                  "y_max": 122
+                },
+                "slot_value": 3,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_4",
+                "box_480p": {
+                  "x_min": 212,
+                  "y_min": 90,
+                  "x_max": 244,
+                  "y_max": 122
+                },
+                "slot_value": 4,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_5",
+                "box_480p": {
+                  "x_min": 236,
+                  "y_min": 90,
+                  "x_max": 268,
+                  "y_max": 122
+                },
+                "slot_value": 5,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_6",
+                "box_480p": {
+                  "x_min": 116,
+                  "y_min": 114,
+                  "x_max": 148,
+                  "y_max": 146
+                },
+                "slot_value": 6,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_7",
+                "box_480p": {
+                  "x_min": 140,
+                  "y_min": 114,
+                  "x_max": 172,
+                  "y_max": 146
+                },
+                "slot_value": 7,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_8",
+                "box_480p": {
+                  "x_min": 164,
+                  "y_min": 114,
+                  "x_max": 196,
+                  "y_max": 146
+                },
+                "slot_value": 8,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_9",
+                "box_480p": {
+                  "x_min": 188,
+                  "y_min": 114,
+                  "x_max": 220,
+                  "y_max": 146
+                },
+                "slot_value": 9,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_10",
+                "box_480p": {
+                  "x_min": 212,
+                  "y_min": 114,
+                  "x_max": 244,
+                  "y_max": 146
+                },
+                "slot_value": 10,
+                "role": "passive_item"
+              },
+              {
+                "slot_id": "passive_item_11",
+                "box_480p": {
+                  "x_min": 236,
+                  "y_min": 114,
+                  "x_max": 268,
+                  "y_max": 146
+                },
+                "slot_value": 11,
+                "role": "passive_item"
+              }
+            ]
+          }
+        ],
+        "fallback": "default"
+      }
+    },
+    {
+      "region_id": "poop_spell_slots",
+      "output_scope": "/hud/resources/character_specific/poop_spell_slots",
+      "task_type": "hud_poop_spell_slot",
+      "box_480p": {
+        "x_min": 108,
+        "y_min": 82,
+        "x_max": 268,
+        "y_max": 130
+      },
+      "slots": [],
+      "variant_rule": {
+        "selector_field": "player_character_id",
+        "variants": [
+          {
+            "variant_id": "tainted_blue_baby",
+            "when_value": 25,
+            "box_480p": {
+              "x_min": 108,
+              "y_min": 82,
+              "x_max": 268,
+              "y_max": 130
+            },
+            "slots": [
+              {
+                "slot_id": "poop_spell_slot_0",
+                "box_480p": {
+                  "x_min": 108,
+                  "y_min": 82,
+                  "x_max": 156,
+                  "y_max": 130
+                },
+                "slot_value": 0,
+                "role": "poop_spell_slot"
+              },
+              {
+                "slot_id": "poop_spell_slot_1",
+                "box_480p": {
+                  "x_min": 140,
+                  "y_min": 90,
+                  "x_max": 172,
+                  "y_max": 122
+                },
+                "slot_value": 1,
+                "role": "poop_spell_slot"
+              },
+              {
+                "slot_id": "poop_spell_slot_2",
+                "box_480p": {
+                  "x_min": 164,
+                  "y_min": 90,
+                  "x_max": 196,
+                  "y_max": 122
+                },
+                "slot_value": 2,
+                "role": "poop_spell_slot"
+              },
+              {
+                "slot_id": "poop_spell_slot_3",
+                "box_480p": {
+                  "x_min": 188,
+                  "y_min": 90,
+                  "x_max": 220,
+                  "y_max": 122
+                },
+                "slot_value": 3,
+                "role": "poop_spell_slot"
+              },
+              {
+                "slot_id": "poop_spell_slot_4",
+                "box_480p": {
+                  "x_min": 212,
+                  "y_min": 90,
+                  "x_max": 244,
+                  "y_max": 122
+                },
+                "slot_value": 4,
+                "role": "poop_spell_slot"
+              },
+              {
+                "slot_id": "poop_spell_slot_5",
+                "box_480p": {
+                  "x_min": 236,
+                  "y_min": 90,
+                  "x_max": 268,
+                  "y_max": 122
+                },
+                "slot_value": 5,
+                "role": "poop_spell_slot"
+              }
+            ]
+          }
+        ],
+        "fallback": "default"
+      }
+    },
+    {
+      "region_id": "boss_health_bar",
+      "output_scope": "/hud/boss_health_bar",
+      "task_type": "hud_boss_health_bar",
+      "box_480p": {
+        "x_min": 285,
+        "y_min": 410,
+        "x_max": 547,
+        "y_max": 450
+      },
+      "variant_rule": {
+        "selector_field": "boss_hp_on_bottom",
+        "variants": [
+          {
+            "variant_id": "top",
+            "when_value": false,
+            "box_480p": {
+              "x_min": 285,
+              "y_min": 26,
+              "x_max": 547,
+              "y_max": 66
+            }
+          }
+        ],
+        "fallback": "default"
+      }
+    }
+  ],
+  "mask_areas": [
+    {
+      "area_id": "top_left_hud",
+      "box_480p": {
+        "x_min": 0,
+        "y_min": 0,
+        "x_max": 268,
+        "y_max": 236
+      }
+    },
+    {
+      "area_id": "left_lower_hud",
+      "box_480p": {
+        "x_min": 0,
+        "y_min": 136,
+        "x_max": 184,
+        "y_max": 480
+      }
+    },
+    {
+      "area_id": "bottom_right_item_hud",
+      "box_480p": {
+        "x_min": 754,
+        "y_min": 354,
+        "x_max": 854,
+        "y_max": 480
+      }
+    },
+    {
+      "area_id": "extra_hud_item_history",
+      "box_480p": {
+        "x_min": 700,
+        "y_min": 104,
+        "x_max": 854,
+        "y_max": 360
+      }
+    },
+    {
+      "area_id": "boss_health_bar",
+      "box_480p": {
+        "x_min": 285,
+        "y_min": 410,
+        "x_max": 547,
+        "y_max": 450
+      },
+      "variant_rule": {
+        "selector_field": "boss_hp_on_bottom",
+        "variants": [
+          {
+            "variant_id": "top",
+            "when_value": false,
+            "box_480p": {
+              "x_min": 285,
+              "y_min": 26,
+              "x_max": 547,
+              "y_max": 66
+            }
+          }
+        ],
+        "fallback": "union"
+      }
+    }
+  ]
+}

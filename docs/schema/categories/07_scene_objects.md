@@ -16,7 +16,7 @@
 - 所有字段允许 `null` 表示识别失败/未知/不适用；`null` 严格区别于 `false`、`0`、`[]`、`{}`。
 - 下层入口/地下室入口归第 6 类 `room.entrances`；门、房间形状与功能性固定环境地毯/骰子房地面归第 6 类；机器、乞丐等内部未取出的奖品不单独输出为 7.5 底座收藏品。
 - 已放置/飞行中的炸弹、投射物、爆炸、弹幕、水迹归第 8 类；地面可拾取的炸弹拾取物归 7.3；纯视觉装饰、粒子和临时特效不输出。
-- 商店价格数字不单独作为场景物件输出（引擎 `PickupVariant=150` `Shop Item` 为价格标签），而是作为对应 7.5 商品/收藏品条目的 `price` 字段输出。
+- 商店价格数字不单独作为场景物件输出（引擎 `PickupVariant=150` `Shop Item` 为价格标签），而是作为对应 7.5 商品/收藏品条目的 `price` 字段输出。**商店价格中的硬币数字金额不由视觉模型识别**，允许程序直接从游戏读取回填；但使用红心或魂心资源交易的情况（含数量/混合/游魂免心特殊图标）仍属于必须由视觉模型识别的范围。
 - 7.5 不仅包含收藏品：本地 `FUN_007d04a0` 显示商店槽位还会生成红心/魂心/永恒心等心类、炸弹、钥匙、电池、福袋、药丸、卡牌、饰品等基础掉落物；这些带底座/价格标识的展示物统一输出在 7.5，使用收藏品外的 `pickup` 身份对象，不重复放入 7.3。
 - 游魂（The Lost）/堕化游魂/其他免心角色在恶魔房或黑市中以生命支付的心价交易实际免费（`FUN_006be940` 跳过生命扣除；忏悔中拿取一件后其余心价商品消失），但画面价格仍显示**特殊的三魂心簇图标**（`PRICE_THREE_SOULHEARTS=-3`，不是红色 `0¢` 或白色灵魂图标）；该情况在 7.5 中输出 `price.kind = "free_heart"`。其他无红心容器角色显示同一三魂心簇图标且实际需支付 3 颗魂心时输出 `soul_hearts` 且 `soul_hearts=3`。
 - 世界空间其他展示文字/数字不识别。
@@ -214,7 +214,6 @@
   "card_id": null,
   "pill": {
     "color_id": 3,
-    "effect_id": 9,
     "giant": false
   },
   "trinket": null,
@@ -232,7 +231,7 @@
 | `kind` | enum \| null | 大类，取值见下；无法判断为 `null` |
 | `subtype` | enum \| null | 简单类别子类型；仅 `heart`、`coin`、`bomb`、`key`、`battery`、`bag`、`poop` 使用；其他 `kind` 或无法判断时为 `null` |
 | `card_id` | int \| null | `kind` 为 `card`/`rune`/`soul_stone`/`pocket_item` 时的 `Card` 枚举 ID（`1~97`）；其他类别为 `null` |
-| `pill` | object \| null | 仅 `kind=pill` 时的药丸信息对象；其他类别为 `null` |
+| `pill` | object \| null | 仅 `kind=pill` 时的药丸外观信息对象 `{color_id, giant}`；其他类别为 `null`；前端仅输出外观，不输出功能/效果映射 |
 | `trinket` | object \| null | 仅 `kind=trinket` 时的饰品信息对象；其他类别为 `null` |
 | `box` | box \| null | 可见范围归一化包围盒；无法确定时为 `null` |
 
@@ -248,7 +247,7 @@
 | `bag` | 福袋类 | `grab_bag`、`black_sack` | `PickupVariant=69`；`SackSubType` 1/2（`SACK_NORMAL` → `grab_bag`） |
 | `poop` | 便便拾取物 | `small_poop`、`big_poop` | `PickupVariant=42`；`PoopPickupSubType` 0/1 |
 | `card` / `rune` / `soul_stone` / `pocket_item` | 卡牌/符文/魂石/口袋物品 | `null` | `PickupVariant=300`；用 `card_id` 输出 `Card` 枚举 ID |
-| `pill` | 药丸 | `null` | `PickupVariant=70`；用 `pill` 对象输出外观/效果/大小 |
+| `pill` | 药丸 | `null` | `PickupVariant=70`；用 `pill` 对象输出外观（颜色/大小）；实际功能映射由后端维护 |
 | `trinket` | 饰品 | `null` | `PickupVariant=350`；用 `trinket` 对象输出 ID/金色 |
 | `broken_shovel` | 损坏的铲子 | `null` | `PickupVariant=110` |
 | `trophy` | 挑战奖杯 | `null` | `PickupVariant=370` |
@@ -262,7 +261,7 @@
   - `rune`：符文（`32~41`）与符文碎片（`55`）。
   - `pocket_item`：Dice Shard（`49`）、Emergency Contact（`50`）、Cracked Key（`78`）。
   - `soul_stone`：魂石（`81~97`）。
-- **药丸双字段**：`pill.color_id` 为药丸外观 `PillColor` ID（1~13 常规双色，14 金色；不含 `PILL_NULL=0`），由视觉模型识别；`pill.effect_id` 为实际 `PillEffect` ID（0~49），由程序按本局（种子相关）外观→实际映射回填，不由视觉模型凭外观猜测；`pill.giant` 对应 `PILL_GIANT_FLAG=0x800`（Horse Pill 更大外观）。
+- **药丸仅外观**：`pill.color_id` 为药丸外观 `PillColor` ID（1~13 常规双色，14 金色；不含 `PILL_NULL=0`），由视觉模型识别（药丸外观仍属必须识别范围）；`pill.giant` 对应 `PILL_GIANT_FLAG=0x800`（Horse Pill 更大外观），由视觉模型识别。前端不输出实际药丸功能/效果映射字段，外观与功能的映射关系由后端程序自行维护。
 - **饰品**：`trinket.trinket_id` 为基础 `TrinketType` ID（1~189，不含金饰品标志位 `0x8000`）；`trinket.golden` 为是否金饰品外观。
 - `item_id` 类收藏品不在此数组，统一在 7.5 `pedestal_items[]`；商店/展示位中带价格标识的非收藏品（心、炸弹、钥匙、电池、福袋、药丸、卡牌、饰品等）也转 7.5 的 `pickup` 字段输出，不放入 7.3；价格标签 `PickupVariant=150` 不单独输出，随 7.5 `price` 表达。
 - 被拾取/消失后从数组移除；同一位置多个叠加拾取物按可见实例分别输出，不合并。
@@ -407,30 +406,32 @@
 |---|---|---|
 | `item_id` | int \| null | 收藏品 Collectible ID（本地 `items.xml` 1~732 范围）；非收藏品展示物、未显示收藏品或无法识别时为 `null` |
 | `pickup` | object \| null | 非收藏品展示物身份对象 `{kind, subtype, card_id, pill, trinket}`，字段与约束与 7.3 `pickups[]` 的身份字段完全一致（不含 `box`）；仅用于非收藏品商店/展示位商品；收藏品、无身份或无法判断时为 `null` |
-| `price` | object \| null | 价格标识；无价格显示或无法判断时为 `null`；确认有价格但类别/数值不明时输出 `kind=null` 的对象 |
+| `price` | object \| null | 价格标识；无价格显示或无法判断时为 `null`；确认有价格但类别不明时输出 `kind=null` 的对象（硬币金额数字可另行由游戏直接读取） |
 | `box` | box \| null | 可见范围归一化包围盒；**必须包含底座或者价格标识**（至少覆盖二者之一，不能只框选收藏品/商品图标本身）；无法确定时为 `null` |
 
 约束：
 
 - `item_id` 与 `pickup` **至多一个非 `null`**：收藏品输出 `item_id` 且 `pickup=null`；非收藏品输出 `pickup` 对象且 `item_id=null`；两者均为 `null` 表示检测到展示物但身份无法识别（仍可输出 `price`/`box`）。
-- `pickup` 内 `kind` 取值、各 kind 的 `subtype`/`card_id`/`pill`/`trinket` 合法性、药丸/饰品双字段约定与 7.3 完全相同（见 7.3 说明），可表示心、硬币、炸弹、钥匙、电池、福袋、卡牌、符文、魂石、口袋物品、药丸、饰品、便便拾取物、损坏的铲子、挑战奖杯等。
-- 非收藏品商店商品优先按可见物品类别识别（`kind`），无法判断时各身份字段填 `null`；价格仍按画面价格标签独立识别。
-- 商店商品中若为卡牌/药丸/饰品，同样分别输出 `card_id` / `pill{color_id,effect_id,giant}` / `trinket{trinket_id,golden}`；药丸 `effect_id` 仍由程序按本局外观→实际映射回填。
+- `pickup` 内 `kind` 取值、各 kind 的 `subtype`/`card_id`/`pill`/`trinket` 合法性、药丸仅外观/饰品字段约定与 7.3 完全相同（见 7.3 说明），可表示心、硬币、炸弹、钥匙、电池、福袋、卡牌、符文、魂石、口袋物品、药丸、饰品、便便拾取物、损坏的铲子、挑战奖杯等。
+- 非收藏品商店商品优先按可见物品类别识别（`kind`），无法判断时各身份字段填 `null`；价格类别按画面价格标识视觉识别（红心/魂心资源交易情况必须识别），硬币价格数字金额不进行视觉识别而由程序直接从游戏读取回填。
+- 商店商品中若为卡牌/药丸/饰品，同样分别输出 `card_id` / `pill{color_id,giant}` / `trinket{trinket_id,golden}`；药丸前端仅输出外观，不输出实际功能/效果映射，外观与功能的映射关系由后端程序自行维护。
 
 ### `price` 价格对象
 
+价格类别由画面价格标识视觉判断；**红心/魂心资源交易情况仍属于必须识别的范围**（`hearts`、`soul_hearts`、`hearts_and_soul_hearts`、`free_heart` 及对应 `hearts`/`soul_hearts` 数量，按可见心类图标识别）。**硬币价格数字金额 `coins` 属于商店直接显示文字，不由视觉模型识别**，允许程序直接从游戏读取回填，未提供时为 `null`。
+
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `kind` | enum \| null | 价格类别，见下表；无法判断为 `null` |
-| `coins` | int \| null | 硬币价格数量（≥0）；仅 `kind=coins` 时可非 `null`，其他类别固定 `null` |
-| `hearts` | int \| null | 红心价格数量（1 或 2）；仅 `kind=hearts` 或 `hearts_and_soul_hearts` 时可非 `null` |
-| `soul_hearts` | int \| null | 魂心价格数量（1、2 或 3；混合价格中为 1 或 2）；仅 `kind=soul_hearts` 或 `hearts_and_soul_hearts` 时可非 `null`。`kind=soul_hearts` 且 `soul_hearts=3` 表示非免心角色无红心容器时的真实 3 魂心簇价格；游魂/免心角色的同一三魂心簇免费特殊图标使用 `kind=free_heart`，本字段为 `null` |
+| `kind` | enum \| null | 价格类别，见下表；无法判断为 `null`。类别本身按画面价格图标/标识视觉判断，红心与魂心交易类别必须识别 |
+| `coins` | int \| null | 硬币价格数量（≥0）；仅 `kind=coins` 时可非 `null`，其他类别固定 `null`。商店直接显示的文字数字，不由视觉模型识别，允许程序直接从游戏读取回填 |
+| `hearts` | int \| null | 红心价格数量（1 或 2）；仅 `kind=hearts` 或 `hearts_and_soul_hearts` 时可非 `null`。红心资源交易情况，仍由视觉模型识别 |
+| `soul_hearts` | int \| null | 魂心价格数量（1、2 或 3；混合价格中为 1 或 2）；仅 `kind=soul_hearts` 或 `hearts_and_soul_hearts` 时可非 `null`。`kind=soul_hearts` 且 `soul_hearts=3` 表示非免心角色无红心容器时的真实 3 魂心簇价格；游魂/免心角色的同一三魂心簇免费特殊图标使用 `kind=free_heart`，本字段为 `null`。魂心资源交易情况，仍由视觉模型识别 |
 
 ### `price.kind` 与引擎 `PickupPrice` 对应
 
 | `kind` | 数值字段 | 引擎 `PickupPrice` | 视觉/含义 |
 |---|---|---|---|
-| `coins` | `coins=N` | 正整数价格（如 3/5/7/10/15/...） | 硬币图标 + 数字 |
+| `coins` | `coins=N` | 正整数价格（如 3/5/7/10/15/...） | 硬币图标 + 数字；数字金额由程序直接读取，非视觉识别目标 |
 | `hearts` | `hearts=1` | `PRICE_ONE_HEART=-1` | 1 颗红心 |
 | `hearts` | `hearts=2` | `PRICE_TWO_HEARTS=-2` | 2 颗红心 |
 | `soul_hearts` | `soul_hearts=3` | `PRICE_THREE_SOULHEARTS=-3` | 3 颗魂心簇（非免心角色无红心容器时的真实 3 魂心价格） |
@@ -450,7 +451,7 @@
 - `PRICE_SOUL=-6` 的白色灵魂/幽灵图标由饰品 173 `Your Soul`（`TRINKET_YOUR_SOUL`）等触发（`FUN_007d16f0` 检测饰品后覆盖为 -6），并非游魂常规心价图标；拿取时消耗该饰品，输出 `kind=soul`。
 - `PRICE_FREE=-1000` 的红色 `0¢` 图标表示普通免费效果（如商店中的 Store Credit 等），与游魂心价免费图标不同，输出 `kind=free`。
 - **包围盒范围要求**：7.5 中模型给出的 `box` 必须包含底座或者价格标识（至少覆盖二者之一），不能只框选物品图标本身。
-- 价格数字/图标只作为对应展示位商品的 `price` 输出，不另列为独立场景物件或世界文字。
+- 价格数字/图标只作为对应展示位商品的 `price` 输出，不另列为独立场景物件或世界文字；其中硬币价格数字金额不由视觉模型识别，红心/魂心资源交易情况仍须视觉识别。
 - `item_id`、`pickup`、`price` 分别独立可空（`item_id` 与 `pickup` 互斥）；被拾取/购买/消失后从数组移除。
 - 商店/恶魔/天使/黑市等展示上下文不单独设字段，只通过可见价格与商品身份表达；不输出展示台材质、贴图风格等纯外观信息。
 - 机器/抓娃娃机内部奖品仍在机器内时不作为 7.5 输出；成功取出成为独立展示物/收藏品后再输出。
@@ -558,7 +559,7 @@
 - `scene_objects` 为 `object | null`，`additionalProperties: false`，必须包含 `obstacles`、`mechanisms`、`pickups`、`chests`、`pedestal_items`、`interactables`、`props` 七个字段；每个数组字段类型为 `array | null`。
 - `obstacles[]` 每项必须包含 `type`、`state`、`box`；`type` 枚举 40 项或 `null`；只有 `rock_spiked`/`spikes_retractable` 允许 `state` 为 `extended`/`retracted`，其他类型 `state` 必须为 `null`。
 - `mechanisms[]` 每项必须包含 `type`、`state`、`box`；`type` 枚举 7 项或 `null`；板/按钮状态为 `released`/`pressed`（或 `null`），传送点状态为 `inactive`/`active`（或 `null`）。
-- `pickups[]` 每项必须包含 `kind`、`subtype`、`card_id`、`pill`、`trinket`、`box`；`kind` 枚举 15 项或 `null`；`subtype` 仅简单类别可用；`card_id` 仅卡牌/符文/魂石/口袋物品为 1~97；`pill` 仅 `pill` 可用（`color_id` 1~14、`effect_id` 0~49、`giant` 布尔）；`trinket` 仅 `trinket` 可用（`trinket_id` 1~189、`golden` 布尔）。
+- `pickups[]` 每项必须包含 `kind`、`subtype`、`card_id`、`pill`、`trinket`、`box`；`kind` 枚举 15 项或 `null`；`subtype` 仅简单类别可用；`card_id` 仅卡牌/符文/魂石/口袋物品为 1~97；`pill` 仅 `pill` 可用（仅外观字段 `color_id` 1~14、`giant` 布尔，不输出功能/效果映射）；`trinket` 仅 `trinket` 可用（`trinket_id` 1~189、`golden` 布尔）。
 - `chests[]` 每项必须包含 `type`、`state`、`box`；`type` 枚举 13 种宝箱或 `null`；`state` 为 `closed`/`opened`/`null`。
 - `pedestal_items[]` 每项必须包含 `item_id`、`pickup`、`price`、`box`；`item_id` 为 1~732 或 `null`；`pickup` 为 `null` 或非收藏品身份对象 `{kind, subtype, card_id, pill, trinket}`（与 7.3 身份字段约束一致）；`item_id` 与 `pickup` 至多一个非 `null`；`price` 为 `null` 或对象 `{kind, coins, hearts, soul_hearts}`，`kind` 为 8 种价格类别或 `null`（`coins`/`hearts`/`soul_hearts`/`hearts_and_soul_hearts`/`spikes`/`soul`/`free`/`free_heart`），各数值字段仅对应类别可非 `null`；`free_heart` 时 `coins`/`hearts`/`soul_hearts` 必须全部为 `null`；`box` 必须包含底座或者价格标识（至少覆盖二者之一），不能只框选物品图标本身。
 - `interactables[]` 每项必须包含 `variant_id`、`box`；`variant_id` 枚举 1~18 或 `null`。

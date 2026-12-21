@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://isaacvision.local/schema/model_output.schema.json",
   "title": "IsaacVision Model Output",
-  "description": "《以撒的结合：忏悔》v1.7.9b 单人游戏视觉前端最终单帧输出协议（schema_version 1.0）。已确认并写入：顶层结构、第 1 类全局画面与界面、第 2 类固定 HUD 与叠加信息、第 3 类玩家与友方单位、第 4 类敌方单位、第 5 类中立单位、第 6 类房间结构与环境、第 7 类场景物件与可交互对象、第 8 类动态战斗与临时效果。所有由识别得到的字段均允许 null 表示识别失败/未知/不适用；null 与 false、0、[]、{} 等具体值严格区分。",
+  "description": "《以撒的结合：忏悔》v1.7.9b 单人游戏视觉前端最终单帧输出协议（schema_version 1.7）。已确认并写入：顶层结构、第 1 类全局画面与界面、第 2 类固定 HUD 与叠加信息、第 3 类玩家与友方单位、第 4 类敌方单位、第 5 类中立单位、第 6 类房间结构与环境、第 7 类场景物件与可交互对象、第 8 类动态战斗与临时效果。画面中直接显示文字的信息（商店商品硬币钱数、基础资源数量、额外生命计数文本等）不由视觉模型识别，允许直接从游戏读取或由程序回填；钥匙/炸弹金色状态、全部卡牌/符文/魂石/口袋主动道具类别、药丸外观与红心/魂心资源交易情况仍属视觉识别范围，不得因文字规则排除。药丸前端仅输出外观，不输出实际药丸功能/效果及识别状态；药丸外观与功能的映射关系由后端程序自行维护。当前玩家角色（外部上下文 `player_character_id`）由 mod 直接从游戏读取提供，不由视觉模型识别，角色专属 HUD 输出形态据此选择：Bethany 灵魂充能、Tainted Bethany 血液充能、Tainted ??? 便便计数与 6 格效果队列、Tainted Isaac 被动道具槽位列表。所有由识别得到或直接读取的字段均允许 null 表示识别失败/未知/不适用；null 与 false、0、[]、{} 等具体值严格区分。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,7 +19,7 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0"
+      "const": "1.7"
     },
     "screen": {
       "type": "object",
@@ -146,14 +146,14 @@
     "hud": {
       "type": "object",
       "additionalProperties": false,
-      "description": "第 2 类：固定 HUD 与叠加信息。",
+      "description": "第 2 类：固定 HUD 与叠加信息。画面中直接显示文字的信息（基础资源数量、额外生命计数文本等）不由视觉模型识别，允许直接从游戏读取回填；药丸仅输出外观，功能映射由后端维护；其余视觉项按各字段说明识别。",
       "required": [
         "health",
         "active_items",
+        "pocket",
         "held_items",
         "resources",
-        "found_hud",
-        "map",
+        "passive_items",
         "boss_health_bar"
       ],
       "properties": {
@@ -167,6 +167,12 @@
           "type": ["array", "null"],
           "items": { "$ref": "#/definitions/activeItem" }
         },
+        "pocket": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/definitions/pocket" }
+          ]
+        },
         "held_items": {
           "oneOf": [
             { "type": "null" },
@@ -179,16 +185,10 @@
             { "$ref": "#/definitions/resources" }
           ]
         },
-        "found_hud": {
+        "passive_items": {
           "oneOf": [
             { "type": "null" },
-            { "$ref": "#/definitions/foundHud" }
-          ]
-        },
-        "map": {
-          "oneOf": [
-            { "type": "null" },
-            { "$ref": "#/definitions/map" }
+            { "$ref": "#/definitions/passiveItems" }
           ]
         },
         "boss_health_bar": {
@@ -197,12 +197,57 @@
             { "$ref": "#/definitions/bossHealthBar" }
           ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resources": {
+                "type": "object",
+                "properties": {
+                  "character_specific": { "type": "object" }
+                },
+                "required": ["character_specific"]
+              }
+            },
+            "required": ["resources"]
+          },
+          "then": {
+            "properties": {
+              "passive_items": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "passive_items": { "type": "object" }
+            },
+            "required": ["passive_items"]
+          },
+          "then": {
+            "properties": {
+              "resources": {
+                "anyOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "character_specific": { "type": "null" }
+                    },
+                    "required": ["character_specific"]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
     },
     "health": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["visible", "hearts", "eternal_heart", "gold_heart"],
+      "required": ["visible", "hearts", "eternal_heart", "gold_heart", "extra_lives"],
       "properties": {
         "visible": {
           "type": ["boolean", "null"],
@@ -219,6 +264,11 @@
         },
         "gold_heart": {
           "type": ["boolean", "null"]
+        },
+        "extra_lives": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "HUD 血量网格右侧显示的额外生命数量（如嗝屁猫/Dead Cat 等触发的 x%d 计数，仅取数字部分；可选后缀 ? 不单独建模）。该计数为直接显示文本，不由视觉模型识别；允许程序直接从游戏读取回填。0 表示确认未显示额外生命计数；非负整数表示数值；null 表示无法判断、血条不可见或未提供直接读取值。"
         }
       }
     },
@@ -263,11 +313,11 @@
       "properties": {
         "slot": {
           "type": ["string", "null"],
-          "enum": ["primary", "secondary", "pocket", "pocket_single_use", null]
+          "enum": ["primary", "secondary", null]
         },
         "selected": {
           "type": ["boolean", "null"],
-          "description": "主/副主动槽当前是否选中；pocket/pocket_single_use 不参与切换，不适用时为 null。"
+          "description": "主/副主动槽当前是否选中；不适用时为 null。"
         },
         "item_id": {
           "type": ["integer", "null"],
@@ -346,15 +396,11 @@
     "heldItems": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["trinkets", "cards_pills"],
+      "required": ["trinkets"],
       "properties": {
         "trinkets": {
           "type": ["array", "null"],
           "items": { "$ref": "#/definitions/trinketSlot" }
-        },
-        "cards_pills": {
-          "type": ["array", "null"],
-          "items": { "$ref": "#/definitions/cardPillSlot" }
         }
       }
     },
@@ -377,109 +423,456 @@
         }
       }
     },
-    "cardPillSlot": {
+    "pocket": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["slot", "kind", "card_id", "pill"],
+      "description": "右下角口袋区域：front=最前方（当前选中/可读牌面），middle=中位，back=最后方（后两者仅显示缩小图标或牌背）。",
+      "required": ["front", "middle", "back"],
       "properties": {
-        "slot": {
-          "type": ["integer", "null"],
-          "minimum": 0
+        "front": { "$ref": "#/definitions/pocketSlot" },
+        "middle": { "$ref": "#/definitions/pocketSlot" },
+        "back": { "$ref": "#/definitions/pocketSlot" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "front": {
+                "properties": { "kind": { "const": "card" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["front"]
+          },
+          "then": {
+            "properties": {
+              "front": {
+                "properties": { "card_back": { "type": "null" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "middle": {
+                "properties": { "kind": { "const": "card" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["middle"]
+          },
+          "then": {
+            "properties": {
+              "middle": {
+                "properties": { "card_id": { "type": "null" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "back": {
+                "properties": { "kind": { "const": "card" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["back"]
+          },
+          "then": {
+            "properties": {
+              "back": {
+                "properties": { "card_id": { "type": "null" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "front": {
+                "properties": { "kind": { "const": "rune" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["front"]
+          },
+          "then": {
+            "properties": {
+              "front": {
+                "properties": { "rune_back": { "type": "null" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "middle": {
+                "properties": { "kind": { "const": "rune" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["middle"]
+          },
+          "then": {
+            "properties": {
+              "middle": {
+                "properties": { "card_id": { "type": "null" } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "back": {
+                "properties": { "kind": { "const": "rune" } },
+                "required": ["kind"]
+              }
+            },
+            "required": ["back"]
+          },
+          "then": {
+            "properties": {
+              "back": {
+                "properties": { "card_id": { "type": "null" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "pocketSlot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "口袋区域的单个前后位置；按 kind 使用对应字段，其余字段必须为 null。",
+      "required": [
+        "present",
+        "kind",
+        "item_id",
+        "card_id",
+        "card_back",
+        "rune_back",
+        "pill",
+        "charge_mode",
+        "charge",
+        "full",
+        "overcharge",
+        "extra_hud"
+      ],
+      "properties": {
+        "present": {
+          "type": ["boolean", "null"],
+          "description": "true=该位置有物品；false=确认该位置为空；null=无法判断。"
         },
         "kind": {
           "type": ["string", "null"],
-          "enum": ["card", "rune", "soul_stone", "pill", "pocket_item", null]
+          "enum": ["active_item", "card", "pill", "rune", "soul_stone", "pocket_item", null]
+        },
+        "item_id": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "仅 kind=active_item 使用；口袋主动道具 Collectible ID。"
         },
         "card_id": {
           "type": ["integer", "null"],
           "minimum": 0,
-          "description": "card/rune/soul_stone/pocket_item 对应的 Card 枚举 ID；pill 时为 null。"
+          "maximum": 97,
+          "description": "kind=card/rune/soul_stone/pocket_item 使用；front 可输出具体 Card ID；middle/back 的 card 与 rune 固定 null，soul_stone 与 pocket_item 因小图标各自唯一可输出具体 ID。"
+        },
+        "card_back": {
+          "type": ["string", "null"],
+          "enum": [
+            "tarot",
+            "reversed_tarot",
+            "playing_card",
+            "magic_card",
+            "credit_card",
+            "card_against_humanity",
+            "holy_card",
+            "get_out_of_jail_free",
+            "wild_card",
+            null
+          ],
+          "description": "仅 kind=card 且位于 middle/back 时可非 null；front 固定 null。"
+        },
+        "rune_back": {
+          "type": ["string", "null"],
+          "enum": ["rune1", "rune2", "black_rune", "rune_shard", null],
+          "description": "仅 kind=rune 且位于 middle/back 时可非 null；front 固定 null。"
         },
         "pill": {
           "oneOf": [
             { "type": "null" },
             { "$ref": "#/definitions/pillInfo" }
           ]
+        },
+        "charge_mode": {
+          "type": ["string", "null"],
+          "enum": ["rooms", "timed", "special", "none", null],
+          "description": "仅 kind=active_item 使用；由程序根据 item_id 查表回填。"
+        },
+        "charge": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "full": {
+          "type": ["boolean", "null"]
+        },
+        "overcharge": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "extra_hud": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/definitions/extraHudEntry" }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "present": { "not": { "const": true } } },
+            "required": ["present"]
+          },
+          "then": {
+            "properties": {
+              "kind": { "type": "null" },
+              "item_id": { "type": "null" },
+              "card_id": { "type": "null" },
+              "card_back": { "type": "null" },
+              "rune_back": { "type": "null" },
+              "pill": { "type": "null" },
+              "charge_mode": { "type": "null" },
+              "charge": { "type": "null" },
+              "full": { "type": "null" },
+              "overcharge": { "type": "null" },
+              "extra_hud": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "type": "null" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "item_id": { "type": "null" },
+              "card_id": { "type": "null" },
+              "card_back": { "type": "null" },
+              "rune_back": { "type": "null" },
+              "pill": { "type": "null" },
+              "charge_mode": { "type": "null" },
+              "charge": { "type": "null" },
+              "full": { "type": "null" },
+              "overcharge": { "type": "null" },
+              "extra_hud": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "not": { "const": "active_item" } } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "item_id": { "type": "null" },
+              "charge_mode": { "type": "null" },
+              "charge": { "type": "null" },
+              "full": { "type": "null" },
+              "overcharge": { "type": "null" },
+              "extra_hud": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": { "not": { "enum": ["card", "rune", "soul_stone", "pocket_item"] } }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": { "card_id": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "not": { "const": "card" } } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": { "card_back": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "not": { "const": "rune" } } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": { "rune_back": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "kind": { "not": { "const": "pill" } } },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": { "pill": { "type": "null" } }
+          }
+        }
+      ]
     },
     "pillInfo": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["color_id", "effect_id", "identified"],
+      "description": "口袋药丸外观信息：前端仅输出药丸外观（PillColor），不输出实际药丸功能/效果及识别状态；药丸外观与功能的映射关系由后端程序自行维护。",
+      "required": ["color_id"],
       "properties": {
         "color_id": {
           "type": ["integer", "null"],
           "minimum": 0,
-          "description": "药丸外观 PillColor ID，视觉识别。"
-        },
-        "effect_id": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "description": "实际 PillEffect ID，由程序按本局（种子相关）外观→实际映射回填。"
-        },
-        "identified": {
-          "type": ["boolean", "null"],
-          "description": "false 表示 HUD 显示“???”未识别状态；true 表示已识别显示。"
+          "description": "药丸外观 PillColor ID，视觉识别（药丸外观仍属必须识别的范围）；front 与 middle/back 的小图标均按外观区分。"
         }
       }
     },
     "resources": {
       "type": "object",
       "additionalProperties": false,
+      "description": "资源与角色专属计数。基础资源数量（coins/bombs/keys）属于画面直接显示文字，不由视觉模型识别，允许程序直接从游戏读取回填；golden_key/golden_bomb/giga_bomb 图标外观状态不是文字，仍须由视觉模型识别。character_specific 的形态由外部上下文 player_character_id 选择：18（Bethany）-> soul_charges；36（Tainted Bethany）-> blood_charges；25（Tainted ???）-> poop；其他角色或未知 -> null。",
       "required": [
         "coins",
         "bombs",
         "keys",
         "golden_key",
         "golden_bomb",
+        "giga_bomb",
         "character_specific"
       ],
       "properties": {
-        "coins": { "type": ["integer", "null"], "minimum": 0 },
-        "bombs": { "type": ["integer", "null"], "minimum": 0 },
-        "keys": { "type": ["integer", "null"], "minimum": 0 },
-        "golden_key": { "type": ["boolean", "null"] },
-        "golden_bomb": { "type": ["boolean", "null"] },
+        "coins": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "硬币数；直接显示文字，不由视觉模型识别，允许程序直接从游戏读取回填；未提供时为 null。"
+        },
+        "bombs": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "炸弹数；直接显示文字，不由视觉模型识别，允许程序直接从游戏读取回填；未提供时为 null。Tainted ??? 的炸弹行被便便计数替代，未显示炸弹数量。"
+        },
+        "keys": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "钥匙数；直接显示文字，不由视觉模型识别，允许程序直接从游戏读取回填；未提供时为 null。"
+        },
+        "golden_key": {
+          "type": ["boolean", "null"],
+          "description": "HUD 钥匙图标是否为金色；属于必须保留的视觉识别范围（非文字状态）；无法判断为 null。"
+        },
+        "golden_bomb": {
+          "type": ["boolean", "null"],
+          "description": "HUD 炸弹图标是否为金色；属于必须保留的视觉识别范围（非文字状态）。Giga Bomb 图标显示时覆盖金色炸弹图标，此时无法从画面判断金色状态，必须为 null；无法判断为 null。"
+        },
+        "giga_bomb": {
+          "type": ["boolean", "null"],
+          "description": "HUD 炸弹图标是否为 Giga Bomb 放大图标（持有至少 1 个 Giga Bomb 时显示；无独立数量行，bombs 仍为炸弹总数）；属于视觉识别状态，不输出 Giga Bomb 具体数量。为 true 时 golden_bomb 必须为 null；golden_bomb 为 true 时 giga_bomb 必须为 false；无法判断或炸弹行被替代时为 null。"
+        },
         "character_specific": {
           "oneOf": [
             { "type": "null" },
-            { "$ref": "#/definitions/characterSpecific" }
+            { "$ref": "#/definitions/characterSpecificResource" }
           ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "giga_bomb": { "const": true } },
+            "required": ["giga_bomb"]
+          },
+          "then": {
+            "properties": { "golden_bomb": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "golden_bomb": { "const": true } },
+            "required": ["golden_bomb"]
+          },
+          "then": {
+            "properties": { "giga_bomb": { "const": false } }
+          }
+        }
+      ]
+    },
+    "characterSpecificResource": {
+      "description": "角色专属资源 HUD 形态；具体变体由外部上下文 player_character_id 选择：18（Bethany）=soul_charges，36（Tainted Bethany）=blood_charges，25（Tainted ???）=poop；其他角色或外部未知时不输出（resources.character_specific=null）。kind 由外部上下文/程序确定，不由视觉模型识别。",
+      "oneOf": [
+        { "$ref": "#/definitions/soulChargeResource" },
+        { "$ref": "#/definitions/bloodChargeResource" },
+        { "$ref": "#/definitions/poopResource" }
+      ]
+    },
+    "soulChargeResource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "soul_charges"],
+      "properties": {
+        "kind": { "const": "soul_charges" },
+        "soul_charges": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Bethany（PlayerType 18）灵魂充能数（钥匙行下方独立灵魂充能行的数字）；直接显示文字，不由视觉模型识别，允许程序直接从游戏读取（GetSoulCharge）回填；未提供或无法判断为 null。"
         }
       }
     },
-    "characterSpecific": {
+    "bloodChargeResource": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "giga_bombs",
-        "soul_charges",
-        "blood_charges",
-        "poop_count",
-        "poop_mana",
-        "poop_spell_slots"
-      ],
+      "required": ["kind", "blood_charges"],
       "properties": {
-        "giga_bombs": { "type": ["integer", "null"], "minimum": 0 },
-        "soul_charges": { "type": ["integer", "null"] },
-        "blood_charges": { "type": ["integer", "null"] },
-        "poop_count": { "type": ["integer", "null"], "minimum": 0 },
-        "poop_mana": { "type": ["integer", "null"], "minimum": 0 },
+        "kind": { "const": "blood_charges" },
+        "blood_charges": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Tainted Bethany（PlayerType 36）血液充能数（钥匙行下方独立血液充能行的数字）；直接显示文字，不由视觉模型识别，允许程序直接从游戏读取（GetBloodCharge）回填；未提供或无法判断为 null。"
+        }
+      }
+    },
+    "poopResource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "poop_mana", "poop_spell_slots"],
+      "properties": {
+        "kind": { "const": "poop" },
+        "poop_mana": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Tainted ???（PlayerType 25）便便计数器数字（替代炸弹行的便便图标+数字，对应 GetPoopMana）；直接显示文字，不由视觉模型识别，允许程序直接从游戏读取回填；不输出未显示的 GetMaxPoopMana 上限；未提供或无法判断为 null。"
+        },
         "poop_spell_slots": {
           "type": ["array", "null"],
-          "items": { "$ref": "#/definitions/poopSpellSlot" }
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "$ref": "#/definitions/poopSpellSlot" },
+          "description": "Tainted ??? 资源行右侧 6 格粪便效果队列（SPELL_QUEUE_SIZE=6）；按槽位顺序输出 6 项（slot 0~5）；整体无法判断为 null。"
         }
       }
     },
     "poopSpellSlot": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["slot", "spell"],
+      "required": ["slot", "spell", "active", "selected"],
       "properties": {
         "slot": {
           "type": ["integer", "null"],
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 5
         },
         "spell": {
           "type": ["string", "null"],
@@ -497,147 +890,87 @@
             "diarrhea",
             null
           ]
+        },
+        "active": {
+          "type": ["boolean", "null"],
+          "description": "由视觉模型识别：该槽位图标是否处于高亮/可选状态（前 GetPoopMana 个槽位高亮，其余变暗）；无法判断为 null。"
+        },
+        "selected": {
+          "type": ["boolean", "null"],
+          "description": "由视觉模型识别：该槽位是否带白色四角括号标记（当前最左/待使用槽位）；无法判断为 null。"
         }
       }
     },
-    "foundHud": {
+    "passiveItems": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["stats", "deal_chance"],
+      "description": "Tainted Isaac（PlayerType 21）左上角被动道具槽位列表 HUD；仅该角色显示，由外部上下文 player_character_id 选择；其他角色或外部未知时 hud.passive_items 为 null。默认 8 槽（2 行×4 列）；持有 Birthright（619）时扩展为 12 槽（2 行×6 列），Birthright 自身不占槽、不显示。只包含被动道具；主动道具、饰品、卡牌/药丸/口袋主动道具等不属于该列表。",
+      "required": ["slots"],
       "properties": {
-        "stats": {
+        "slots": {
+          "description": "按槽位序号 0..7（8 槽）或 0..11（12 槽）顺序排列的全部可见槽位（含空槽位灰点）；默认 8 项，Birthright 时 12 项；每项见 passiveItemSlot；整体无法判断为 null。",
           "oneOf": [
             { "type": "null" },
-            { "$ref": "#/definitions/stats" }
+            {
+              "type": "array",
+              "minItems": 8,
+              "maxItems": 8,
+              "items": { "$ref": "#/definitions/passiveItemSlot" }
+            },
+            {
+              "type": "array",
+              "minItems": 12,
+              "maxItems": 12,
+              "items": { "$ref": "#/definitions/passiveItemSlot" }
+            }
           ]
-        },
-        "deal_chance": {
-          "oneOf": [
-            { "type": "null" },
-            { "$ref": "#/definitions/dealChance" }
-          ]
         }
       }
     },
-    "stats": {
+    "passiveItemSlot": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "speed",
-        "tears",
-        "damage",
-        "range",
-        "shot_speed",
-        "luck"
-      ],
+      "required": ["slot", "present", "collectible_id", "selected"],
       "properties": {
-        "speed": { "type": ["number", "null"] },
-        "tears": { "type": ["number", "null"] },
-        "damage": { "type": ["number", "null"] },
-        "range": { "type": ["number", "null"] },
-        "shot_speed": { "type": ["number", "null"] },
-        "luck": { "type": ["number", "null"] }
-      }
-    },
-    "dealChance": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["devil", "angel", "duality"],
-      "properties": {
-        "devil": {
-          "type": ["number", "null"],
+        "slot": {
+          "type": ["integer", "null"],
           "minimum": 0,
-          "maximum": 100
+          "maximum": 11
         },
-        "angel": {
-          "type": ["number", "null"],
+        "present": {
+          "type": ["boolean", "null"],
+          "description": "该槽位是否显示被动道具图标：true=已占用显示图标；false=确认空槽位显示小灰点；null=无法判断。"
+        },
+        "collectible_id": {
+          "type": ["integer", "null"],
           "minimum": 0,
-          "maximum": 100
+          "description": "该槽位被动道具的 Collectible ID；仅 present=true 时可非 null（图标存在但无法识别 ID 时仍为 null）；present!=true 时必须为 null。"
         },
-        "duality": {
+        "selected": {
           "type": ["boolean", "null"],
-          "description": "是否拥有二元性；为 true 时 devil 与 angel 仍正常输出且数值相同。"
+          "description": "该槽位是否被白色四角括号标为当前选中槽位（空槽位也可处于选中状态）；无法判断为 null。"
         }
-      }
-    },
-    "map": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["visible", "big_map_open", "rooms"],
-      "properties": {
-        "visible": {
-          "type": ["boolean", "null"],
-          "description": "地图是否可见；false 时后续字段应为 null。"
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "present": { "not": { "const": true } } },
+            "required": ["present"]
+          },
+          "then": {
+            "properties": { "collectible_id": { "type": "null" } }
+          }
         },
-        "big_map_open": {
-          "type": ["boolean", "null"],
-          "description": "外部信息提供的大地图开关；false=小地图，true=完整地图；无信息或无法判断为 null。"
-        },
-        "rooms": {
-          "type": ["array", "null"],
-          "items": { "$ref": "#/definitions/mapRoom" }
-        }
-      }
-    },
-    "mapRoom": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "cells",
-        "state",
-        "room_icon",
-        "collectible_icon",
-        "trinket_icon",
-        "pickup_icons"
-      ],
-      "properties": {
-        "cells": {
-          "type": ["array", "null"],
-          "items": { "$ref": "#/definitions/mapCell" },
-          "description": "该房间占据的所有地图格坐标；以当前房间格集合（包围盒）左上角为 (0,0)，x 向右、y 向下。"
-        },
-        "state": {
-          "type": ["string", "null"],
-          "enum": ["current", "visited", "unvisited", null]
-        },
-        "room_icon": {
-          "type": ["string", "null"],
-          "description": "特殊房间图标类别；具体枚举待第 6.4 类房间类型设计确认后固定。"
-        },
-        "collectible_icon": {
-          "type": ["boolean", "null"]
-        },
-        "trinket_icon": {
-          "type": ["boolean", "null"]
-        },
-        "pickup_icons": {
-          "type": ["array", "null"],
-          "items": {
-            "type": ["string", "null"],
-            "enum": [
-              "heart",
-              "coin",
-              "bomb",
-              "key",
-              "battery",
-              "card",
-              "pill",
-              "rune",
-              "other",
-              null
-            ]
+        {
+          "if": {
+            "properties": { "collectible_id": { "type": "integer" } },
+            "required": ["collectible_id"]
+          },
+          "then": {
+            "properties": { "present": { "const": true } }
           }
         }
-      }
-    },
-    "mapCell": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["x", "y"],
-      "properties": {
-        "x": { "type": ["integer", "null"] },
-        "y": { "type": ["integer", "null"] }
-      }
+      ]
     },
     "bossHealthBar": {
       "type": "object",
@@ -704,7 +1037,7 @@
             40,
             null
           ],
-          "description": "角色身份，PlayerType 枚举 ID（0~40）；无法识别时为 null。"
+          "description": "角色身份，PlayerType 枚举 ID（0~40）；当前主角色身体（role=main）的该值可由外部上下文 player_character_id（mod 从游戏读取）或程序直接从游戏读取回填，不由视觉模型负责识别；子身体未提供时或无法判断为 null。"
         },
         "role": {
           "type": ["string", "null"],
@@ -2266,19 +2599,13 @@
     "pillPickup": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["color_id", "effect_id", "giant"],
-      "description": "地面药丸拾取物身份：外观颜色与大小由视觉模型识别，实际药丸效果由程序按本局外观→实际映射回填。",
+      "required": ["color_id", "giant"],
+      "description": "地面药丸拾取物外观身份：前端仅输出外观颜色与大小，不输出实际药丸功能/效果映射；药丸外观与功能的映射关系由后端程序自行维护。",
       "properties": {
         "color_id": {
           "type": ["integer", "null"],
           "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, null],
           "description": "药丸外观 PillColor ID（1~13 常规双色，14=金色；不含 PILL_NULL=0）；视觉识别；无法判断为 null。"
-        },
-        "effect_id": {
-          "type": ["integer", "null"],
-          "minimum": 0,
-          "maximum": 49,
-          "description": "实际 PillEffect ID（0~49，不含 PILLEFFECT_NULL=-1）；由程序按本局（种子相关）外观→实际映射回填，不由视觉模型识别；未知为 null。"
         },
         "giant": {
           "type": ["boolean", "null"],
@@ -2392,7 +2719,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "coins", "hearts", "soul_hearts"],
-      "description": "底座/展示位商品与收藏品价格标识（对应引擎 PickupPrice 语义）。无价格显示或无法判断时顶层 price 为 null。游魂/免心角色的心之交易实际免费但显示三魂心簇特殊图标，输出 kind=free_heart 而非 soul_hearts；白色灵魂图标（PRICE_SOUL=-6）与红色 0¢ 免费图标（PRICE_FREE=-1000）分别输出 soul / free。",
+      "description": "底座/展示位商品与收藏品价格标识（对应引擎 PickupPrice 语义）。无价格显示或无法判断时顶层 price 为 null。价格类别由画面价格标识视觉判断，其中红心/魂心资源交易情况（hearts、soul_hearts、hearts_and_soul_hearts、free_heart 以及 hearts/soul_hearts 数量）仍须由视觉模型识别；商品硬币价格数字金额（coins）属于直接显示文字，不由视觉模型识别，允许程序从游戏直接读取回填。游魂/免心角色的心之交易实际免费但显示三魂心簇特殊图标，输出 kind=free_heart 而非 soul_hearts；白色灵魂图标（PRICE_SOUL=-6）与红色 0¢ 免费图标（PRICE_FREE=-1000）分别输出 soul / free。",
       "properties": {
         "kind": {
           "type": ["string", "null"],
@@ -2407,22 +2734,22 @@
             "free_heart",
             null
           ],
-          "description": "价格类别：coins=硬币价格（数量见 coins）；hearts=红心价格（1 或 2 颗，对应 PRICE_ONE_HEART/PRICE_TWO_HEARTS）；soul_hearts=魂心价格（1、2 或 3 颗，对应 PRICE_ONE_SOUL_HEART/PRICE_TWO_SOUL_HEARTS/PRICE_THREE_SOULHEARTS）；hearts_and_soul_hearts=红心+魂心混合价格（1 红+1 魂 或 1 红+2 魂，对应 PRICE_ONE_HEART_AND_ONE_SOUL_HEART/PRICE_ONE_HEART_AND_TWO_SOULHEARTS）；spikes=尖刺价格（PRICE_SPIKES=-5）；soul=特殊灵魂图标价格（PRICE_SOUL=-6，白色灵魂/幽灵状图标；如饰品 Your Soul 触发）；free=红色 0¢ 免费图标（PRICE_FREE=-1000）；free_heart=游魂/免心角色心之交易的免费特殊图标（三颗魂心簇，引擎同为 PRICE_THREE_SOULHEARTS=-3，但实际不扣生命）；无法判断为 null。"
+          "description": "价格类别：coins=硬币价格（数量见 coins，硬币金额数字不由视觉模型识别）；hearts=红心价格（1 或 2 颗，对应 PRICE_ONE_HEART/PRICE_TWO_HEARTS，仍须视觉识别）；soul_hearts=魂心价格（1、2 或 3 颗，对应 PRICE_ONE_SOUL_HEART/PRICE_TWO_SOUL_HEARTS/PRICE_THREE_SOULHEARTS）；hearts_and_soul_hearts=红心+魂心混合价格（1 红+1 魂 或 1 红+2 魂，对应 PRICE_ONE_HEART_AND_ONE_SOUL_HEART/PRICE_ONE_HEART_AND_TWO_SOULHEARTS）；spikes=尖刺价格（PRICE_SPIKES=-5）；soul=特殊灵魂图标价格（PRICE_SOUL=-6，白色灵魂/幽灵状图标；如饰品 Your Soul 触发）；free=红色 0¢ 免费图标（PRICE_FREE=-1000）；free_heart=游魂/免心角色心之交易的免费特殊图标（三颗魂心簇，引擎同为 PRICE_THREE_SOULHEARTS=-3，但实际不扣生命）；无法判断为 null。"
         },
         "coins": {
           "type": ["integer", "null"],
           "minimum": 0,
-          "description": "硬币价格数量；仅 kind=coins 时可非 null，其他类别固定为 null。"
+          "description": "硬币价格数量（≥0）；仅 kind=coins 时可非 null，其他类别固定为 null。该数值是商店中直接显示的文字数字，不由视觉模型识别；允许程序直接从游戏读取回填，未提供时为 null。"
         },
         "hearts": {
           "type": ["integer", "null"],
           "minimum": 1,
-          "description": "红心价格数量（1 或 2）；仅 kind=hearts 或 hearts_and_soul_hearts 时可非 null。"
+          "description": "红心价格数量（1 或 2）；仅 kind=hearts 或 hearts_and_soul_hearts 时可非 null。属于红心资源交易情况，仍由视觉模型识别。"
         },
         "soul_hearts": {
           "type": ["integer", "null"],
           "minimum": 1,
-          "description": "魂心价格数量（1、2 或 3；混合价格中为 1 或 2）；仅 kind=soul_hearts 或 hearts_and_soul_hearts 时可非 null。kind=soul_hearts 且 soul_hearts=3 用于非免心角色无红心容器时的真实三魂心簇价格；游魂/免心角色的同一三魂心簇免费特殊图标输出 kind=free_heart 且本字段为 null。"
+          "description": "魂心价格数量（1、2 或 3；混合价格中为 1 或 2）；仅 kind=soul_hearts 或 hearts_and_soul_hearts 时可非 null。kind=soul_hearts 且 soul_hearts=3 用于非免心角色无红心容器时的真实三魂心簇价格；游魂/免心角色的同一三魂心簇免费特殊图标输出 kind=free_heart 且本字段为 null。属于魂心资源交易情况，仍由视觉模型识别。"
         }
       },
       "allOf": [

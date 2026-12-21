@@ -59,7 +59,7 @@
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `character_id` | int \| null | 角色身份，`PlayerType` 枚举整型 ID（0~40）；包含普通角色、堕化角色及特殊/复活形态；无法识别时为 `null` |
+| `character_id` | int \| null | 角色身份，`PlayerType` 枚举整型 ID（0~40）；包含普通角色、堕化角色及特殊/复活形态。当前主角色身体（`role=main`）的值由外部上下文 `player_character_id`（mod 从游戏直接读取）或程序回填，**不由视觉模型识别**；子身体未提供时为 `null` |
 | `role` | enum \| null | `main` = 主角色身体；`sub` = 同局从属的子角色/伴生身体（如 Esau、The Soul 等）；无法判断时为 `null` |
 | `box` | box \| null | 该身体的可见范围归一化包围盒；暂时不可见或无法确定时为 `null` |
 | `state` | enum \| null | 可操作状态：`controllable` = 存活且可操作；`reviving` = 复活过程中/等待复活；`dead` = 死亡/不可操作；无法判断时为 `null` |
@@ -76,7 +76,7 @@
 
 说明：
 
-- `character_id` 取值对应本地 `PlayerType`（`runs/game/resources/scripts/enums.lua`）；`PLAYER_POSSESSOR (-1)` 为内部占位值，不作为可见角色输出。
+- `character_id` 取值对应本地 `PlayerType`（`runs/game/resources/scripts/enums.lua`）；`PLAYER_POSSESSOR (-1)` 为内部占位值，不作为可见角色输出。当前主角色身体（`role=main`）的 `character_id` 由外部上下文 `ExternalValues.player_character_id`（mod 读取 `EntityPlayer:GetPlayerType()`）或程序直接从游戏读取回填，不由视觉模型负责识别；角色专属 HUD 形态也按该字段选择（见第 2 类）。
 - 多身体组合（Jacob 与 Esau、The Forgotten 与 The Soul 等）每帧各输出一个 `player_units` 实例，并以 `role = main/sub` 表示从属关系；需要同时操控的身体不归入 `familiars`。
 - 若角色因死亡/复活过程暂时不可见，仍保留其条目并将 `box` 置为 `null`，用 `state` 表示当前状态。
 - **多蓄力条机制**：玩家世界空间蓄力条由 7 个独立内部槽位维护，可同时显示多条（例如通用武器蓄力条 + 虚空之喉蓄力条；特殊道具蓄力条之间也可并行）；因此 `charge_bars` 为数组，每个可见外观类型最多一条，数组顺序不承载语义。所有蓄力条均受游戏设置 `ChargeBars` 开关控制；关闭时画面不显示这些蓄力条。
@@ -119,7 +119,7 @@
 ## Schema 约束
 
 - `friendly_units` 为 `object | null`，`additionalProperties: false`，必须包含 `player_units` 与 `familiars`。
-- `player_units[]` 必须包含 `character_id`、`role`、`box`、`state`、`flying`、`shielded`、`charge_bars`；`character_id` 枚举为 `PlayerType` ID `0~40` 及 `null`。
+- `player_units[]` 必须包含 `character_id`、`role`、`box`、`state`、`flying`、`shielded`、`charge_bars`；`character_id` 枚举为 `PlayerType` ID `0~40` 及 `null`；`role=main` 的 `character_id` 允许由外部上下文 `player_character_id` 或游戏直读回填，不作为视觉识别必达目标。
 - `charge_bars[]` 必须包含 `kind`、`state`；`kind` 枚举为 `generic`、`maw_of_the_void`、`revelation`、`montezumas_revenge`、`berserk`、`sumptorium` 及 `null`。
 - `familiars[]` 必须包含 `familiar_id`、`subtype`、`box`、`charge_state`；`familiar_id` 枚举为本地 `EntityType = 3` 可见变体 ID（不含 `900`）及 `null`。
 - `box` 复用顶层通用定义：存在时必须同时包含四个归一化边界；无法确定时为 `null`。
