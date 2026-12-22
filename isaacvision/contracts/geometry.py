@@ -1,4 +1,9 @@
-"""Geometry and coordinate contracts for the IsaacVision frontend."""
+"""Geometry and coordinate contracts.
+
+All dataclasses are frozen and not runtime-validated; callers enforce
+constraints before construction. Inter-module semantic geometry uses
+``frame_norm`` only.
+"""
 
 from __future__ import annotations
 
@@ -11,31 +16,18 @@ __all__ = ["Box", "CoordinateSpace", "CropSpec", "Point"]
 class CoordinateSpace(StrEnum):
     """Coordinate-space identifiers used by module contracts.
 
-    Coordinate spaces make the reference frame of geometric values explicit.
-    Values passed between modules as semantic geometry must use
-    ``FRAME_NORM``; the other spaces are restricted to the program-side image
-    pipeline or a cropped recognizer's local adapter contract.
-
     Notes:
-        * ``FRAME_PX`` is relative to the original complete input frame, with
-          origin at the top-left and continuous coordinates in
-          ``[0, width] x [0, height]``. It is only for internal crop, resize,
-          and masking operations.
-        * ``FRAME_NORM`` is ``FRAME_PX`` normalized by width and height to
-          ``[0, 1]``. All final protocol coordinates and all inter-module
-          semantic geometry use this space.
-        * ``CROP_NORM`` is relative to the exact input crop canvas (including
-          any adapter padding) in ``[0, 1]``. It is only used inside a cropped
-          recognizer's local contract and must be converted to ``FRAME_NORM``
-          by the adapter.
+        * ``FRAME_PX`` is relative to the full frame, origin top-left,
+          continuous in ``[0, width] x [0, height]``; internal image operations.
+        * ``FRAME_NORM`` normalizes ``FRAME_PX`` to ``[0, 1]`` for all final
+          protocol and inter-module semantic geometry.
+        * ``CROP_NORM`` is relative to the exact crop canvas (including
+          padding) in ``[0, 1]``; adapters convert it to ``FRAME_NORM``.
 
     Attributes:
-        FRAME_PX (str): Original full-frame pixel coordinate space used only by
-            program-side image operations.
-        FRAME_NORM (str): Full-frame normalized coordinate space used by the
-            final protocol and inter-module semantic geometry.
-        CROP_NORM (str): Crop-local normalized coordinate space used only by
-            cropped recognizer adapters.
+        FRAME_PX (str): Full-frame pixel space for program-side image operations.
+        FRAME_NORM (str): Full-frame normalized space for final/semantic geometry.
+        CROP_NORM (str): Crop-local normalized space for cropped recognizers.
     """
 
     FRAME_PX = "frame_px"
@@ -47,25 +39,16 @@ class CoordinateSpace(StrEnum):
 class Box:
     """Normalized axis-aligned visible bounding box in ``frame_norm`` space.
 
-    A ``Box`` describes the visible extent of an object or region relative to
-    the complete input frame. Instances are immutable and can be shared
-    read-only across concurrent tasks.
-
     Notes:
-        * Valid values require finite numbers with
-          ``0 <= x_min < x_max <= 1`` and ``0 <= y_min < y_max <= 1``.
-        * Zero-area, reversed, non-finite, or partially missing boxes are not
-          valid geometry; unavailable geometry is represented by ``None`` at
-          the owning field, not by a partially populated ``Box``.
-        * This contract class does not perform runtime validation at
-          construction; callers are responsible for enforcing these constraints
-          before creating an instance.
+        * Requires finite values with ``0 <= x_min < x_max <= 1`` and
+          ``0 <= y_min < y_max <= 1``; unavailable geometry is ``None`` at the
+          owning field, not a partially populated ``Box``.
 
     Attributes:
-        x_min (float): Normalized left edge of the visible bounding box.
-        y_min (float): Normalized top edge of the visible bounding box.
-        x_max (float): Normalized right edge of the visible bounding box.
-        y_max (float): Normalized bottom edge of the visible bounding box.
+        x_min (float): Normalized left edge.
+        y_min (float): Normalized top edge.
+        x_max (float): Normalized right edge.
+        y_max (float): Normalized bottom edge.
     """
 
     x_min: float
@@ -78,22 +61,13 @@ class Box:
 class Point:
     """Normalized point coordinate in ``frame_norm`` space.
 
-    A ``Point`` represents a single location relative to the complete input
-    frame. Instances are immutable and can be shared read-only across
-    concurrent tasks.
-
     Notes:
-        * Valid values require finite numbers with ``0 <= x <= 1`` and
-          ``0 <= y <= 1``.
-        * Unavailable point geometry is represented by ``None`` at the owning
-          field rather than by a partially populated ``Point``.
-        * This contract class does not perform runtime validation at
-          construction; callers are responsible for enforcing these constraints
-          before creating an instance.
+        * Requires finite values in ``[0, 1]`` on both axes; unavailable
+          geometry is ``None`` at the owning field.
 
     Attributes:
-        x (float): Normalized x coordinate (origin at the left edge).
-        y (float): Normalized y coordinate (origin at the top edge).
+        x (float): Normalized x coordinate; origin at left edge.
+        y (float): Normalized y coordinate; origin at top edge.
     """
 
     x: float
@@ -104,30 +78,17 @@ class Point:
 class CropSpec:
     """Crop description attached to a task route.
 
-    A ``CropSpec`` defines the source region selected for a cropped recognizer
-    and optional adapter-side padding and mask references. Instances are
-    immutable and can be shared read-only across concurrent tasks.
-
     Notes:
-        * ``padding`` uses full-frame normalized units in
-          ``(left, top, right, bottom)`` order; each value is non-negative, and
-          padded bounds may extend outside the frame.
-        * The crop adapter is responsible for computing the actual crop canvas
-          and the linear crop-to-frame transform, including any resizing or
-          padding fill.
-        * ``mask_ref`` is an optional internal handle and must not be emitted
-          in final output.
-        * This contract class does not perform runtime validation at
-          construction; callers are responsible for enforcing these constraints
-          before creating an instance.
+        * ``padding`` is full-frame normalized (left, top, right, bottom),
+          non-negative; padded bounds may extend outside the frame.
+        * The crop adapter computes the actual crop canvas and affine
+          transform; ``mask_ref`` is an internal handle, never final output.
 
     Attributes:
         source_box (Box): Full-frame normalized source region to crop.
         padding (tuple[float, float, float, float]): Non-negative normalized
-            padding in ``(left, top, right, bottom)`` order. Defaults to no
-            padding.
-        mask_ref (str | None): Optional internal handle/reference for a mask
-            applied by the crop adapter. ``None`` means no crop-specific mask.
+            padding in ``(left, top, right, bottom)`` order; defaults to zeros.
+        mask_ref (str | None): Internal adapter mask handle; ``None`` no mask.
     """
 
     source_box: Box

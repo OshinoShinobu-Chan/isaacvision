@@ -1,90 +1,64 @@
-# 任务契约：`TaskStatus` / `TargetRef` / `TargetCandidate` / `TaskRoute` / `TaskRequest` / `RecognizedFragment` / `ModuleIssue` / `TaskResult`
+# 任务契约
 
-对应实现：`isaacvision/contracts/tasks.py`
+对应实现：`isaacvision/contracts/tasks.py`、`isaacvision/contracts/world.py`
 
-## 说明
+定义任务状态、关联、路由/请求、片段、诊断与世界检测结果类型；均不可变、同帧并发只读共享。世界检测边界见 [世界目标检测](../world_detection/README.md)。
 
-本模块定义任务执行状态、目标候选关联、路由/请求契约以及识别结果契约：`TaskStatus` 描述中间识别任务的执行状态，`TargetRef` 是单帧内的目标关联句柄，`TargetCandidate` 是世界目标检测阶段产出的候选目标，`TaskRoute` 描述路由阶段产生的任务调用决策，`TaskRequest` 是传递给单个任务模块的输入信封，`RecognizedFragment` 是任务输出的识别字段片段，`ModuleIssue` 记录内部诊断，`TaskResult` 是任务返回的结果信封。这些对象将检测候选、路由、裁剪、识别片段与融合结果关联起来，均为不可变对象，可在同一帧的并发任务间只读共享。
+## 关键约束
 
-## 注意事项
-
-- `TaskStatus` 中 `OK` 与 `PARTIAL` 状态的结果可以携带字段片段；`FAILED`、`TIMEOUT`、`SKIPPED` 状态的结果不携带字段片段，融合阶段将其声明范围按缺失处理并填入 `None`（序列化后为 JSON `null`），不得自动转换为 `[]`、`False` 或 `0` 等其他具体值。
-- 任务异常或超时被隔离在该任务边界内，由执行器转换为对应状态，不向其他并行分支传播。
-- `TargetRef` 及其 `target_id`/`parent_target_id` 仅用于当前帧内部的关联，不是游戏对象身份，不得跨帧传递，也不得进入最终输出 JSON。
-- `TargetCandidate.box` 必须是具体有效的 `frame_norm` 包围盒；检测器无法给出有效包围盒时不生成候选（记录内部问题），不能以 `box=None` 的候选进入裁剪/路由。
-- 同一目标的多个任务共享同一个 `target_ref`；嵌套或从属目标通过 `TargetRef.parent_target_id` 关联父目标。
-- `detector_label` 是检测器粗类别，检测到目标但粗类别未知时可为 `None`；精类别由后续专家任务识别。
-- `mask_ref` 是可选内部 mask 句柄，不得进入最终输出。
-- `TaskRoute.route_id` 与 `TaskRequest.request_id` 均为帧内内部关联句柄，不进入最终输出；一个目标可生成多个 `TaskRoute`，每个路由各自声明其任务输入与输出范围。
-- `RecognizedFragment.output_path` 与字段所有权由识别任务契约预先声明，`payload` 必须提交声明范围内的完整子树；`TaskResult.fragments` 在非成功状态下必须为空，`issues`/`ModuleIssue` 仅用于内部诊断，均不进入最终输出。
-- 本契约类在构造时不执行运行时校验；字段约束由调用方、检测阶段和输入适配层在创建对象前保证。
+- `OK`/`PARTIAL` 可携带片段，`FAILED`/`TIMEOUT`/`SKIPPED` 必须无片段。失败、超时或跳过范围按缺失填 `None`（JSON `null`），不可转 `[]`、`False`、`0`。异常/超时隔离在任务边界内，由执行器转对应状态。
+- `TaskRequest.contract_version` 独立于输出 `schema_version`（当前 2.0），不进最终输出。
+- `TargetRef` 仅帧内关联，不跨帧、不进最终 JSON。同目标多任务共享 `target_ref`。
+- `TargetCandidate` 无有效框时不生成候选（记内部问题），不得以 `box=None` 进入裁剪/路由。
+- `mask_ref`、`route_id`、`request_id` 等内部句柄不进最终输出。水迹可见像素 mask 直接写入 schema 2.0 `creeps[]`。一目标可生成多个 `TaskRoute`。
+- `WorldLabel` 固定 19 个粗类（含新增 `indicator`，经专家识别）；原落点预警投影与水迹两路子任务直达，不设 `WorldLabel`、不路由专家。
+- `issues`/`ModuleIssue` 仅内部诊断，不进最终输出，也不改变字段 `None`/缺失语义。
+- 构造不执行运行时校验，约束由调用方、检测阶段与适配层前置保证。
 
 ## 字段语义
 
-### `TaskStatus`
+`TaskStatus` 字符串枚举：`OK`（`"ok"`）完成并覆盖声明范围，字段取具体值或 `None`。`PARTIAL`（`"partial"`）仅部分范围有效，其余按缺失。`FAILED`（`"failed"`）不可用（输入无效/异常/内部错误）。`TIMEOUT`（`"timeout"`）超时。`SKIPPED`（`"skipped"`）未调用或因路由/前置跳过。
 
-`TaskStatus` 为字符串枚举，表示单个中间任务的执行状态：
+| 字段（类型） | 语义 |
+|---|---|
+| `TargetRef.target_id`（`str`） | 帧内唯一临时句柄。 |
+| `TargetRef.parent_target_id`（`str \| None`） | 可选帧内父句柄，`None` 为顶层。世界检测中仅用于 `boss_part -> boss`。 |
+| `TargetCandidate.target_ref`（`TargetRef`） | 候选帧内引用。 |
+| `TargetCandidate.box`（`Box`） | 完整帧 `frame_norm` 可见范围包围盒，须有效。 |
+| `TargetCandidate.detector_label`（`str \| None`） | 检测器粗类标签。世界检测取 `WorldLabel` 值，`None` 表示粗类未知。 |
+| `TargetCandidate.mask_ref`（`str \| None`） | 可选可见 mask 内部句柄，`None` 表示未关联。 |
+| `TargetCandidate.score`（`float \| None`） | 排序置信分（非校准概率），有限且位于 `[0,1]`。默认 `None` 仅兼容旧调用方。世界检测必须填入。`detector_label=None` 时为存在分。 |
+| `TaskRoute.route_id`（`str`） | 帧内路由关联标识。 |
+| `TaskRoute.task_type`（`str`） | 任务契约标识。 |
+| `TaskRoute.target_ref`（`TargetRef \| None`） | 关联的帧内目标，HUD、房间等非目标任务为 `None`。 |
+| `TaskRoute.crop_spec`（`CropSpec \| None`） | 可选裁剪描述，`None` 表示无需特定裁剪（如整帧任务）。 |
+| `TaskRoute.context_refs`（`tuple[str, ...]`） | 允许使用的上下文或已识别引用，默认空元组。任务不得依赖未声明的全局状态。 |
+| `TaskRequest.frame_id`（`int`） | 采集会话内帧标识，须与 `FrameInput.frame_id` 一致。 |
+| `TaskRequest.request_id`（`str`） | 帧内单次任务调用请求标识。 |
+| `TaskRequest.task_type`（`str`） | 执行的任务契约标识。 |
+| `TaskRequest.inputs`（`Mapping[str, Any]`） | 允许使用的已声明输入引用（图像、裁剪、mask、`target_ref`、外部上下文等），只读。 |
+| `TaskRequest.contract_version`（`str`） | 任务契约接口版本，独立于 `schema_version`。 |
+| `RecognizedFragment.output_path`（`str`） | 最终 schema 字段或数组元素路径模板，须预先声明，不得返回未声明路径。 |
+| `RecognizedFragment.payload`（`Any`） | 该路径下符合最终 schema 的完整 JSON 兼容子树/值。必填键齐全，未知用 `None` 而非缺失键。 |
+| `RecognizedFragment.target_ref`（`TargetRef \| None`） | 对象级片段的帧内引用，HUD、房间等非对象字段为 `None`。一目标可产多个互补片段，由融合层按引用与路径组装。 |
+| `ModuleIssue.code`（`str`） | 简短机器可读问题代码。 |
+| `ModuleIssue.message`（`str`） | 可选人类可读描述，默认空串。 |
+| `ModuleIssue.details`（`Mapping[str, Any] \| None`） | 可选结构化诊断信息，`None` 表示无附加信息。 |
+| `TaskResult.request_id`（`str`） | 须与对应 `TaskRequest.request_id` 一致。 |
+| `TaskResult.status`（`TaskStatus`） | 执行状态。 |
+| `TaskResult.fragments`（`tuple[RecognizedFragment, ...]`） | 成功片段。`OK`/`PARTIAL` 可携带，其余状态必须为空元组，默认空元组。 |
+| `TaskResult.issues`（`tuple[ModuleIssue, ...]`） | 可选内部诊断，默认空元组。 |
 
-- `OK`（`"ok"`）：任务执行完成，输出覆盖其声明范围；字段按协议语义取具体值或 `None`。
-- `PARTIAL`（`"partial"`）：任务在部分声明范围产出了有效片段，其余范围未完成或不可用；融合阶段接受已有片段，未覆盖字段按缺失处理。
-- `FAILED`（`"failed"`）：任务无法产出可用片段（例如输入无效、模型异常或内部错误）。
-- `TIMEOUT`（`"timeout"`）：任务未在时限内完成。
-- `SKIPPED`（`"skipped"`）：任务未被调用，或因路由/前置条件被跳过。
+`WorldLabel` 为固定 19 个粗类的字符串枚举（第 19 类为 `indicator`，经专家识别；对应 `combat_effects.indicators`，仅描述当前可见瞄准/追踪线或靶标，不推断前摇、阵营、危险）；完整分组与取值见 [世界目标检测](../world_detection/README.md)。
 
-### `TargetRef`
+| `WorldDetectionResult` 字段（类型） | 语义 |
+|---|---|
+| `frame_id`（`int`） | 采集会话内帧标识，须与 `FrameInput.frame_id` 一致。仅内部关联，不进入最终输出。 |
+| `candidate_status`（`TaskStatus`） | 候选检测状态。`ok` 允许空候选，`partial` 须至少一个有效候选，其余状态候选须为空元组。 |
+| `candidates`（`tuple[TargetCandidate, ...]`） | 世界目标候选。`target_id` 帧内唯一，父引用遵守 `TargetRef` 约束。标签为 `WorldLabel` 或 `None`，`score` 有限且在 `[0,1]` 内，`box` 始终有效非空。`indicator` 粗类候选按路由送专家，不直达。 |
+| `landing_shadows` / `creeps`（`TaskResult`） | 落点预警投影 / 地面水迹两路直达。`output_path` 分别固定为 `combat_effects.landing_shadows` / `combat_effects.creeps`。 |
+| `issues`（`tuple[ModuleIssue, ...]`） | 可选内部诊断，默认空元组，不进入最终输出。 |
 
-- `target_id`（`str`）：当前帧内唯一的目标临时句柄，用于关联该目标的检测候选、路由、任务请求、识别片段和融合结果。
-- `parent_target_id`（`str | None`）：可选的帧内父目标句柄，用于嵌套或从属目标；`None` 表示顶层目标、无父级关系。
-
-### `TargetCandidate`
-
-- `target_ref`（`TargetRef`）：标识该候选目标的帧内引用。
-- `box`（`Box`）：候选目标在完整输入帧 `frame_norm` 空间中的可见范围包围盒；相对整张输入帧归一化到 `[0, 1]`，原点左上角，x 向右、y 向下，必须满足 `Box` 的有限数值与有效边界约束。
-- `detector_label`（`str | None`）：检测器给出的粗类别标签；`None` 表示粗类别未知。
-- `mask_ref`（`str | None`）：可选的候选可见 mask 内部句柄；`None` 表示未关联 mask。
-
-### `TaskRoute`
-
-任务路由阶段生成的路由决策，描述一次任务调用的任务类型及可选的裁剪/上下文配置：
-
-- `route_id`（`str`）：当前帧内该路由决策的关联标识，用于关联任务执行过程；属于内部句柄，不进入最终输出。
-- `task_type`（`str`）：要调用的任务契约标识。
-- `target_ref`（`TargetRef | None`）：与该路由关联的帧内目标引用；HUD、房间等非目标任务为 `None`。
-- `crop_spec`（`CropSpec | None`）：该任务输入准备使用的可选裁剪描述；`None` 表示不需要特定裁剪配置（如整帧任务）。
-- `context_refs`（`tuple[str, ...]`）：可选的允许使用的上下文或已识别信息引用，默认空元组；任务不得依赖未声明的全局状态。
-
-### `TaskRequest`
-
-传递给单个任务模块的输入信封，将一次任务调用与帧标识、请求标识、任务契约及允许的输入引用绑定起来：
-
-- `frame_id`（`int`）：当前处理帧的采集会话内帧标识，必须与对应 `FrameInput.frame_id` 一致并在任务执行期间保持不变。
-- `request_id`（`str`）：当前帧内单次任务调用的请求标识，属于内部关联句柄，不进入最终输出。
-- `task_type`（`str`）：执行的任务契约标识。
-- `inputs`（`Mapping[str, Any]`）：该任务允许使用的已声明输入引用（如图像/裁剪/mask 引用、`target_ref`、外部上下文引用等）；任务不得依赖未声明全局状态，调用方应按只读方式使用该映射。
-- `contract_version`（`str`）：任务契约接口的版本标识，独立于最终输出 `schema_version`，不进入最终输出。
-
-### `RecognizedFragment`
-
-任务模块提交的识别输出单元，将一个完整的最终 schema 子树/字段值与其声明的输出路径及可选目标引用关联起来：
-
-- `output_path`（`str`）：该片段对应的最终 schema 字段路径或数组元素路径模板，必须由任务契约预先声明；不得返回未声明路径。
-- `payload`（`Any`）：该路径下符合最终 schema 语义的完整 JSON 兼容子树或值；字段名、类型和 `None`/JSON `null` 语义必须与最终 schema 一致，必填键齐全，未知值用 `None` 而非缺失键表示。
-- `target_ref`（`TargetRef | None`）：对象级片段的帧内目标引用；HUD、房间等非对象字段为 `None`；属于内部句柄，不进入最终输出。一个目标可产生多个互补片段，由融合层按 `target_ref` 与输出路径组装。
-
-### `ModuleIssue`
-
-模块产生的内部诊断问题记录：
-
-- `code`（`str`）：简短的机器可读问题代码。
-- `message`（`str`）：可选的人类可读描述，默认空字符串。
-- `details`（`Mapping[str, Any] | None`）：可选的附加结构化诊断信息；`None` 表示无附加信息。
-- 仅用于内部可观测性，不进入最终输出 JSON，也不改变最终字段的 `None`/缺失语义。
-
-### `TaskResult`
-
-单个任务模块返回的结果信封，报告一次任务调用的执行状态、产生的识别片段及可选内部诊断：
-
-- `request_id`（`str`）：产生该结果的任务请求标识，必须与对应 `TaskRequest.request_id` 一致；属于内部关联句柄，不进入最终输出。
-- `status`（`TaskStatus`）：任务执行状态。
-- `fragments`（`tuple[RecognizedFragment, ...]`）：成功的识别字段片段；`OK`/`PARTIAL` 状态可携带，`FAILED`/`TIMEOUT`/`SKIPPED` 状态应保持空元组，默认空元组。
-- `issues`（`tuple[ModuleIssue, ...]`）：可选的内部诊断问题，默认空元组；不进入最终输出。
+- `WorldDetectionResult` 同前向读取完整不遮盖的原始帧。两路子任务 `request_id` 不同且非空，状态独立。
+- 子任务 `ok`/`partial` 时恰好提交一个 `target_ref=None` 的完整数组 `RecognizedFragment`。`ok` 允许 `[]`，`partial` 必须非空。其余状态为零片段，映射为缺失或 `null`，不得推导为 `[]`。数组、几何与 `mask` 语义见 [第 8 类](../../schema/categories/08_combat_effects.md) 与 [几何契约](geometry.md)。
+- 像素级连通性与前景紧外框由最终校验层负责。

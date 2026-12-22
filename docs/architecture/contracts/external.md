@@ -2,32 +2,31 @@
 
 对应实现：`isaacvision/contracts/external.py`
 
-## 说明
+`ExternalContext` 绑定单帧外部契约版本与字段值；`ExternalValues` 保存游戏/宿主提供的帧级事实；均不可变、同帧并发只读共享。`ExternalValues` 固定且仅含三个可选字段，不扩展隐藏身份、内存或运行状态直读。
 
-`ExternalContext` 是绑定到单个输入帧的只读外部上下文，记录外部信息接口的契约版本以及与该帧关联的外部字段值。`ExternalValues` 保存由游戏或宿主侧提供、而非视觉识别或程序局内状态产生的帧级外部事实。两者均为不可变对象，设计上可在同一帧的多个并发任务之间只读共享。
+## 边界
 
-## 注意事项
-
-- `ExternalValues` 中每个字段都是可选的，`None` 表示未知或不可用，不等于 `False`。
-- `ExternalValues` 只包含游戏/宿主提供的外部事实；程序本地静态查表和程序按局维护的运行状态不属于外部上下文；药丸外观与功能的映射关系由后端程序自行维护，前端只输出药丸外观，不承担该映射。
-- 小地图/完整楼层地图由后端决策程序内部维护，不做前端视觉识别，不属于外部上下文或前端输出字段。
-- 当前玩家角色身份（`player_character_id`）是 mod 直接从游戏读取的事实，不是视觉识别结果；前端据此选择角色专属 HUD 输出形态（详见第 2 类 schema 文档），未提供或未知时不猜测。
-- 画面中直接显示文字的信息（如商店商品硬币钱数、基础资源数量、额外生命计数文本等）不由视觉模型识别，允许从游戏中直接读取；作为帧级外部事实进入流程时，应由本契约或程序回填通道提供，而不是由视觉任务输出。
-- `ExternalContext.contract_version` 是外部信息接口契约的版本标识，独立于最终输出 `schema_version`；用于输入适配层检测接口契约不匹配，不写入最终输出 JSON。
-- `frame_id` 必须与对应 `FrameInput.frame_id` 一致；绑定关系由输入适配层在创建对象前校验。
-- 外部字段均为 `frame` 级，当前接口不携带局级标识（如 `run_id`）或局内运行状态。
-- 本契约类在构造时不执行运行时校验；字段约束由调用方与输入适配层在创建对象前保证。
+- 外部字段均可选，`None` 表示未知/不可用且不等于 `False`；仅含游戏/宿主帧级事实，程序本地静态表与局内状态不属于外部上下文，也不携带 `run_id`。
+- 运行时维持既有直读白名单与以下三字段；不新增 `IsPaused()`、`AreControlsEnabled()` 等线上直读（实测二者仅作离线筛选辅助）。
+- 药丸外观→功能映射、小地图/完整楼层地图由后端维护，不做前端识别或输出；直显文字不由视觉模型识别，允许既有白名单直读，经本契约或程序回填进入。
+- `player_character_id` 由 mod 直读（如 `EntityPlayer:GetPlayerType()`），非视觉字段，仅沿用既有白名单用于主角色身份与角色专属 HUD 形态，未知不猜；不得用于推断子身体、玩家主副 `role`（`main`/`sub`）或饰品身份，这些按可见证据确认。既有主身份仅可在经认证的规则下参与同帧确定性推导（如第 7 类价格规则），不得扩大白名单或增加外部字段；详见 [第 2 类](../../schema/categories/02_hud.md)。
+- `screen_playable` 为非可操作/未知 gate：`False` 或 `None` 时最终输出第 2~8 类均为 `null`；输入链路可前置拦截非游戏画面、不送感知（见 [第 1 类](../../schema/categories/01_global_screen.md)）。
+- `contract_version` 独立于 `schema_version`（当前输出协议 2.0），不写入最终 JSON；`frame_id` 须与 `FrameInput.frame_id` 一致，由适配层前置校验；构造不校验。
 
 ## 字段语义
 
 ### `ExternalValues`
 
-- `screen_playable`（`bool | None`）：外部信息报告的当前画面是否为游戏内可操作画面。`None` 表示未知；缺少有效值时由输入适配层按项目前置条件处理。
-- `boss_hp_on_bottom`（`bool | None`）：外部信息报告的 Boss 血条是否显示在屏幕底部，对应游戏设置 `BossHpOnBottom`。`True` 表示底部，`False` 表示顶部，`None` 表示未知或不可用；用于选择 Boss 血条 HUD 布局变体。
-- `player_character_id`（`int | None`）：当前主角色身体的角色身份，`PlayerType` 枚举整型 ID（0~40），由 mod 从游戏直接读取（例如 `EntityPlayer:GetPlayerType()`），不是视觉识别字段。`18`=Bethany（灵魂充能）、`36`=Tainted Bethany（血液充能）、`25`=Tainted ???（便便计数与 6 格粪便效果队列）、`21`=Tainted Isaac（被动道具槽位列表）；其他 ID 无角色专属 HUD 结构，`None` 表示未知或不可用。用于选择 `hud.resources.character_specific` 变体与 `hud.passive_items` 的有无。
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `screen_playable` | `bool \| None` | 当前是否为游戏内可操作画面；`True` 可操作、`False` 确认非可操作、`None` 未知。`False`/`None` 时第 2~8 类全为 `null`；缺失时由输入链路按 gate/前置拦截规则处理，不由 `IsPaused`/`AreControlsEnabled` 推断。 |
+| `boss_hp_on_bottom` | `bool \| None` | Boss 血条是否在屏幕底部，对应 `BossHpOnBottom`；`True` 底部、`False` 顶部、`None` 未知；用于选择血条布局变体。 |
+| `player_character_id` | `int \| None` | 主角色身体 `PlayerType` ID（0~40），mod 直读：`18` Bethany（灵魂充能）、`36` Tainted Bethany（血液充能）、`25` Tainted ???（便便计数/6 格粪便效果队列）、`21` Tainted Isaac（被动道具槽位）；其他 ID 无角色专属 HUD，`None` 未知。选择 `hud.resources.character_specific` 变体与 `hud.passive_items` 有无；既有主身份仅可在经认证规则下参与同帧确定性推导，不扩大白名单。 |
 
 ### `ExternalContext`
 
-- `contract_version`（`str`）：该对象实现的外部上下文契约版本标识，独立于最终输出 `schema_version`，不进入最终输出。
-- `frame_id`（`int`）：当前上下文所属帧的标识，由游戏内采集 mod 分配，必须与对应 `FrameInput.frame_id` 一致。
-- `values`（`ExternalValues`）：当前帧的外部信息字段值；默认是空 `ExternalValues` 实例，即所有字段均为 `None`。
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `contract_version` | `str` | 外部上下文契约版本，独立于 `schema_version`，不进最终输出。 |
+| `frame_id` | `int` | 所属帧标识，由 mod 分配，须与 `FrameInput.frame_id` 一致。 |
+| `values` | `ExternalValues` | 当前帧外部字段值，默认空 `ExternalValues`（各字段 `None`）。 |

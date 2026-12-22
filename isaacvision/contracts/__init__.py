@@ -13,6 +13,7 @@ from .tasks import (
     TaskRoute,
     TaskStatus,
 )
+from .world import WorldDetectionResult, WorldLabel
 
 __all__ = [
     "Box",
@@ -30,4 +31,6 @@ __all__ = [
     "TaskResult",
     "TaskRoute",
     "TaskStatus",
+    "WorldDetectionResult",
+    "WorldLabel",
 ]

@@ -1,0 +1,484 @@
+{
+  "schema_version": "2.0",
+  "screen": {
+    "playable": true
+  },
+  "hud": {
+    "health": {
+      "visible": true,
+      "hearts": [
+        {
+          "type": "soul",
+          "fill": "full"
+        }
+      ],
+      "eternal_heart": false,
+      "gold_heart": false,
+      "extra_lives": 0,
+      "secondary": {
+        "hearts": [
+          {
+            "type": "bone",
+            "fill": "full"
+          },
+          {
+            "type": "bone",
+            "fill": "full"
+          }
+        ],
+        "eternal_heart": false,
+        "gold_heart": false
+      }
+    },
+    "active_items": [
+      {
+        "slot": "primary",
+        "selected": true,
+        "item_id": 105,
+        "charge_mode": "rooms",
+        "charge": 3,
+        "full": null,
+        "overcharge": 0,
+        "extra_hud": [
+          {
+            "kind": "book_of_virtues",
+            "icon_index": null,
+            "count": null,
+            "active": null
+          }
+        ]
+      }
+    ],
+    "pocket": {
+      "slots": [
+        {
+          "slot": 0,
+          "present": true,
+          "kind": "pill",
+          "item_id": null,
+          "card_id": null,
+          "card_back": null,
+          "rune_back": null,
+          "pill": {
+            "color_id": 14,
+            "giant": false
+          },
+          "charge_mode": null,
+          "charge": null,
+          "full": null,
+          "overcharge": null,
+          "extra_hud": null
+        },
+        {
+          "slot": 1,
+          "present": true,
+          "kind": "card",
+          "item_id": null,
+          "card_id": null,
+          "card_back": "tarot",
+          "rune_back": null,
+          "pill": null,
+          "charge_mode": null,
+          "charge": null,
+          "full": null,
+          "overcharge": null,
+          "extra_hud": null
+        },
+        {
+          "slot": 2,
+          "present": false,
+          "kind": null,
+          "item_id": null,
+          "card_id": null,
+          "card_back": null,
+          "rune_back": null,
+          "pill": null,
+          "charge_mode": null,
+          "charge": null,
+          "full": null,
+          "overcharge": null,
+          "extra_hud": null
+        },
+        {
+          "slot": 3,
+          "present": false,
+          "kind": null,
+          "item_id": null,
+          "card_id": null,
+          "card_back": null,
+          "rune_back": null,
+          "pill": null,
+          "charge_mode": null,
+          "charge": null,
+          "full": null,
+          "overcharge": null,
+          "extra_hud": null
+        }
+      ]
+    },
+    "held_items": {
+      "trinkets": [
+        {
+          "slot": 0,
+          "trinket_id": 166,
+          "golden": false,
+          "display_collectible_id": 461
+        }
+      ]
+    },
+    "resources": {
+      "coins": 12,
+      "bombs": 1,
+      "keys": 2,
+      "golden_key": false,
+      "golden_bomb": false,
+      "giga_bomb": false,
+      "character_specific": null
+    },
+    "passive_items": null,
+    "boss_health_bar": {
+      "visible": true,
+      "style": "normal",
+      "position": "bottom",
+      "fill": 0.5,
+      "wave_current": null,
+      "wave_total": null
+    }
+  },
+  "friendly_units": {
+    "player_units": [
+      {
+        "character_id": 17,
+        "role": "main",
+        "box": {
+          "x_min": 0.42,
+          "y_min": 0.35,
+          "x_max": 0.52,
+          "y_max": 0.65
+        },
+        "state": "controllable",
+        "flying": null,
+        "shielded": false,
+        "charge_bars": [],
+        "foot_point": null,
+        "facing": "down",
+        "action_phase": "neutral"
+      },
+      {
+        "character_id": 16,
+        "role": "sub",
+        "box": {
+          "x_min": 0.3,
+          "y_min": 0.42,
+          "x_max": 0.4,
+          "y_max": 0.68
+        },
+        "state": null,
+        "flying": false,
+        "shielded": false,
+        "charge_bars": [],
+        "foot_point": {
+          "x": 0.35,
+          "y": 0.66
+        },
+        "facing": "right",
+        "action_phase": "neutral"
+      }
+    ],
+    "familiars": []
+  },
+  "enemy_units": {
+    "normal_enemies": [
+      {
+        "entity_type": 10,
+        "variant": 0,
+        "subtype": null,
+        "champion": "none",
+        "box": {
+          "x_min": 0.18,
+          "y_min": 0.28,
+          "x_max": 0.28,
+          "y_max": 0.46
+        },
+        "status_effects": [],
+        "foot_point": {
+          "x": 0.23,
+          "y": 0.44
+        },
+        "facing": "left",
+        "action_phase": "windup"
+      }
+    ],
+    "bosses": [
+      {
+        "entity_type": 45,
+        "variant": 0,
+        "subtype": null,
+        "boss_variant": "none",
+        "box": {
+          "x_min": 0.6,
+          "y_min": 0.2,
+          "x_max": 0.8,
+          "y_max": 0.55
+        },
+        "status_effects": [],
+        "foot_point": {
+          "x": 0.7,
+          "y": 0.53
+        },
+        "facing": "left",
+        "action_phase": "attack",
+        "parts": [
+          {
+            "part_type": "attached_part",
+            "entity_type": 213,
+            "variant": 0,
+            "subtype": null,
+            "box": {
+              "x_min": 0.52,
+              "y_min": 0.4,
+              "x_max": 0.6,
+              "y_max": 0.55
+            },
+            "status_effects": [],
+            "foot_point": {
+              "x": 0.56,
+              "y": 0.53
+            },
+            "facing": "down",
+            "action_phase": "attack"
+          }
+        ]
+      }
+    ]
+  },
+  "neutral_units": [],
+  "room": {
+    "shape": "normal",
+    "floor_box": {
+      "x_min": 0.1,
+      "y_min": 0.1,
+      "x_max": 0.9,
+      "y_max": 0.9
+    },
+    "floor_outline": [
+      {
+        "x": 0.1,
+        "y": 0.1
+      },
+      {
+        "x": 0.9,
+        "y": 0.1
+      },
+      {
+        "x": 0.9,
+        "y": 0.9
+      },
+      {
+        "x": 0.1,
+        "y": 0.9
+      }
+    ],
+    "doors": [],
+    "entrances": [
+      {
+        "type": "downstairs",
+        "shape": "standard",
+        "box": {
+          "x_min": 0.45,
+          "y_min": 0.76,
+          "x_max": 0.55,
+          "y_max": 0.86
+        },
+        "center": {
+          "x": 0.5,
+          "y": 0.81
+        },
+        "state": "idle"
+      }
+    ],
+    "room_type_id": 1,
+    "functional_decorations": [],
+    "water_current_direction": "left"
+  },
+  "scene_objects": {
+    "obstacles": [],
+    "mechanisms": [],
+    "pickups": [
+      {
+        "kind": "pill",
+        "subtype": null,
+        "card_id": null,
+        "pill": {
+          "color_id": 14,
+          "giant": false
+        },
+        "trinket": null,
+        "box": {
+          "x_min": 0.2,
+          "y_min": 0.2,
+          "x_max": 0.28,
+          "y_max": 0.28
+        }
+      }
+    ],
+    "chests": [],
+    "pedestal_items": [
+      {
+        "item_id": 1,
+        "pickup": null,
+        "price": {
+          "kind": null,
+          "coins": null,
+          "hearts": null,
+          "soul_hearts": null,
+          "three_soul_icon": true
+        },
+        "box": {
+          "x_min": 0.12,
+          "y_min": 0.58,
+          "x_max": 0.22,
+          "y_max": 0.76
+        }
+      }
+    ],
+    "interactables": [
+      {
+        "variant_id": 8,
+        "box": {
+          "x_min": 0.72,
+          "y_min": 0.62,
+          "x_max": 0.86,
+          "y_max": 0.82
+        },
+        "state": "active"
+      }
+    ],
+    "props": []
+  },
+  "combat_effects": {
+    "projectiles": [
+      {
+        "kind": "tear",
+        "variant": 0,
+        "box": {
+          "x_min": 0.3,
+          "y_min": 0.4,
+          "x_max": 0.34,
+          "y_max": 0.44
+        }
+      },
+      {
+        "kind": "projectile",
+        "variant": 9,
+        "box": {
+          "x_min": 0.4,
+          "y_min": 0.4,
+          "x_max": 0.44,
+          "y_max": 0.44
+        }
+      }
+    ],
+    "beams_and_melee": [],
+    "bombs": [
+      {
+        "kind": "bomb",
+        "box": {
+          "x_min": 0.33,
+          "y_min": 0.73,
+          "x_max": 0.38,
+          "y_max": 0.78
+        },
+        "flashing": true
+      }
+    ],
+    "area_effects": [],
+    "creeps": [
+      {
+        "kind": "green",
+        "box": {
+          "x_min": 0.25,
+          "y_min": 0.25,
+          "x_max": 0.75,
+          "y_max": 0.75
+        },
+        "mask": {
+          "width": 16,
+          "height": 16,
+          "counts": [
+            68,
+            8,
+            8,
+            1,
+            6,
+            1,
+            8,
+            1,
+            6,
+            1,
+            8,
+            1,
+            6,
+            1,
+            8,
+            1,
+            6,
+            1,
+            8,
+            1,
+            6,
+            1,
+            8,
+            1,
+            6,
+            1,
+            8,
+            8,
+            68
+          ]
+        }
+      }
+    ],
+    "environmental_effects": [],
+    "landing_shadows": [
+      {
+        "box": {
+          "x_min": 0.25,
+          "y_min": 0.5,
+          "x_max": 0.3125,
+          "y_max": 0.5625
+        }
+      }
+    ],
+    "indicators": [
+      {
+        "kind": "line",
+        "box": {
+          "x_min": 0.2,
+          "y_min": 0.68,
+          "x_max": 0.8,
+          "y_max": 0.72
+        },
+        "start": {
+          "x": 0.2,
+          "y": 0.7
+        },
+        "end": {
+          "x": 0.8,
+          "y": 0.7
+        }
+      },
+      {
+        "kind": "target",
+        "box": {
+          "x_min": 0.58,
+          "y_min": 0.75,
+          "x_max": 0.66,
+          "y_max": 0.83
+        },
+        "start": null,
+        "end": null
+      }
+    ]
+  }
+}

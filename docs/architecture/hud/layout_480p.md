@@ -1,89 +1,31 @@
 # HUD 480p 布局配置说明
 
-配置文件：`configs/hud/layout_480p.json`
+坐标以 [`configs/hud/layout_480p.json`](../../../configs/hud/layout_480p.json) 为权威，字段语义对应模型输出协议 `schema_version = 2.0`（见 [第 2 类：固定 HUD 与叠加信息](../../schema/categories/02_hud.md)）；实机场景与标注说明见 [`examples/hud_regions/README.md`](../../../examples/hud_regions/README.md)。
 
-## 坐标基准
+- 基准：854×480（480p 16:9），左上原点；逻辑画面 427×240 按 `point_scale = 2` 映射；标定固定使用默认 `HudOffset=1.0000`（不运行时切换，`0.0000` 会裁切 HUD）。
+- 校准状态：本次按 `scratch/model_output_review/` 的 854×480 实机复核帧补充校准 `pocket` 固定 4 槽、`health` 4 行心槽与 `active_primary` 叠层范围；其余区域沿用默认偏移实机示例并交叉核对。复核帧临时环境为 `HudOffset=0.0000`，已按 `FUN_00904610` 的 `(1.0 - HudOffset)` 偏移换算回本配置固定的默认偏移（左上 HUD x+40/y+24、右下口袋 x-32/y-12、左下饰品 x+44/y-32、底部 Boss 血条 y-24），并与默认偏移旧示例逐项对照。
 
-- 参考画布：854×480（480p 16:9），左上角原点，x 向右、y 向下，坐标单位为参考画布像素。
-- 本仓库采集到的 854×480 帧对应游戏逻辑画面 427×240、`point_scale = 2`；配置中的 480p 坐标 = 游戏逻辑坐标 × 2。
-- **固定使用游戏默认 HUD 偏移 `HudOffset=1.0000`**（`options.ini`）作为截图与坐标标定配置；反编译 `FUN_00904610` 以 `1.0 - HudOffset` 计算 HUD 偏移，默认值 `1.0` 由 exe 常量 `0xb6a614` 确认。不得使用 `HudOffset=0.0000`（会把 HUD 整体推向屏幕边缘并造成裁切）。当前已按该默认偏移重新校准 `health`、`active_primary`、`active_secondary`、`pocket`（`front`/`middle`/`back`）、`held_trinkets`（`trinket_0`/`trinket_1`）、`resources` 基础资源图标槽（`resources_bomb_icon`/`resources_key_icon`）、角色专属识别变体 `passive_items`（Tainted Isaac）与 `poop_spell_slots`（Tainted ???）以及 `boss_health_bar`；其余区域沿用旧坐标，后续逐项重新校准。
+## 区域与槽位
 
-## 区域来源（v1.7.9b 反编译核对）
-
-| 区域 | 逻辑布局依据 | 说明 |
+| 区域 / 槽位 | 语义、变体与识别边界 | 示例 |
 |---|---|---|
-| `health` | `FUN_008fb8d0`，主 HUD 入口 `FUN_00904610` | 1. **来源与职责**：绘制 HUD 血条心槽网格及右侧额外生命计数。<br>2. **基准布局**：默认 `HudOffset=1.0000` 时 6 列心槽网格的原点为逻辑 `(68,24)`（480p `(136,48)`），步距 `(12,10)` 逻辑像素，心图标 16×16 居中；`FUN_0078cc70` 的红心上限为 24 半心（普通）/36 半心（抹大拉 + 长子名分），实机最长形态为 3 行×6 列共 18 颗心。<br>3. **额外生命文本**：含嗝屁猫/Dead Cat 等额外生命时，在网格右侧按 `x%d%s` 绘制数量；3 行满心时锚点约 480p `(276,48)`，实测 `x9` 像素约 `(276,56)-(297,69)`，`x10?` 最宽约至 `x=317`；对应输出 `hud.health.extra_lives`（仅取数字，`?` 后缀不单独建模）。<br>4. **区域框**：`health` 区域框 `(112,24)-(328,112)` 覆盖 6×3 心槽及右侧额外生命数字，四周保留约 8 px 余量（右侧按两位数 + 后缀留量）。<br>5. **识别边界**：该 `x%d%s` 文本属于直接显示文字，**不由视觉模型识别**，允许程序直接从游戏读取回填；`health` 区域框保留已校准范围。 |
-| `active_items_top_left` | `FUN_008fc950`、调用处 `FUN_00904610` | 1. **来源与职责**：左侧主动道具槽区域，包含主槽位 `active_primary` 与 Schoolbag 副槽位 `active_secondary`；两个槽位路由到同一任务类型，模型允许输出空槽位。<br>2. **父区域与槽位绑定**：父区域 `active_items_top_left` 暂取两个槽位框的并集 `(12,16)-(124,98)`；槽位身份由配置绑定，不要求模型自行区分。<br>3. **主槽位布局**：默认 `HudOffset=1.0000` 时主槽位锚点为逻辑 `(24,12)`（480p `(48,24)`）；32×32 逻辑像素图标绘制框为 480p `(48,24)-(112,88)`；竖向充能条为 16×32 逻辑像素、pivot `(8,16)`，中心位于逻辑 `(58,29)`（480p 中心 `(116,58)`），帧框为 `(100,26)-(132,90)`（实心可见范围约 `(108,28)-(120,82)`；Battery 过充能只改变条内颜色，不越界）。<br>4. **`active_primary` 槽位框**：`(57,16)-(124,98)`；左侧收窄至 480p `x=57`（位于副槽位可见右沿约 `x=56` 与主槽位图标可见左沿约 `x=60` 之间），避免带入副主动道具；顶部/底部保留约 8 px 余量，右侧到充能条可见外沿；左边界位于主图标 32×32 帧内，使用帧左缘像素的主道具图形可能被裁到。<br>5. **副槽位布局**：Schoolbag 副主动道具以 0.5 缩放绘制在左侧；默认 `HudOffset=1.0000` 下锚点为逻辑 `(15,12)`（480p `(30,24)`），32×32 逻辑像素图标帧框为 480p `(30,24)-(62,56)`，满充能白色描边实测约 `(36,28)-(56,52)`；正常血条布局下竖向充能条绘制在图标左侧，中心位于逻辑 `(14,20.5)`（480p `(28,41)`），16×32 逻辑帧缩放 0.5 后帧框为 480p `(20,25)-(36,57)`（实心可见范围约 `(24,26)-(30,52)`）。<br>6. **`active_secondary` 槽位框**：`(12,16)-(60,66)`；左侧/顶部/底部留约 8~9 px 余量覆盖充能条与图标，右边界收至 480p `x=60`（位于副槽位可见右沿约 `x=56` 与主槽位图标可见左沿约 `x=60` 之间），避免框入主主动道具；右边界位于副图标 32×32 帧内部（帧右缘 `x=62`），使用帧右缘像素的副道具图形可能被裁到。 |
-| `pocket` | `FUN_00904610` 调用 `FUN_008fe8e0`（口袋堆叠绘制）与 `FUN_008fc950`（主动道具图标/充能条） | 1. **来源与职责**：右下角口袋区域绘制；协议统一为 `/hud/pocket` 的 `front`/`middle`/`back` 三个固定槽位，均绑定同一任务类型，槽位身份由配置绑定。<br>2. **基准与父区域**：默认 `HudOffset=1.0000` 下右下角基准锚点为逻辑 `(399,222)`（480p `(798,444)`）；父区域 `pocket` 取三槽位框并集 `(758,370)-(826,474)`。前/中/后实际绘制位置本身上下交叠，三框因此允许重叠；`middle`/`back` 框内可包含相邻层级边缘像素，不要求模型自行拆分。<br>3. **`pocket_front` 槽位**：`(758,406)-(826,474)`；前排口袋主动道具图标绘制框为 `(750,408)-(814,472)`（32×32 逻辑帧），可见像素左缘可至约 `x=758`；右侧竖向充能条中心位于 480p `(818,442)`、16×32 逻辑帧框为 `(802,410)-(834,474)`（可见黑边约 `x=810..821`）；前排卡牌/符文/魂石/口袋物品使用 CardFronts 16×24 逻辑帧（480p `(776,420)-(808,468)`，可见内容约 `(778,422)-(806,458)`）。框左边界取 `x=758`：带充能条的口袋主动道具名称文字黑边右沿约 `x=757`，既排除其名称文字又完整覆盖占据范围最大的主动道具图标与充能条；顶/底/右保留余量。<br>4. **`pocket_middle` 槽位**：`(781,390)-(826,432)`；中位卡牌/药丸/符文/魂石/口袋物品 HUDSmall 帧中心为 480p `(806,412)`、16×16 逻辑帧 `(790,396)-(822,428)`；中位口袋主动道具以 0.5 缩放绘制，图标 32×32 px 帧为 `(782,394)-(814,426)`，右侧充能条约 `x=810..818`；槽位框四周保留约 4 px 余量。<br>5. **`pocket_back` 槽位**：`(781,370)-(826,412)`；末位卡牌/药丸等 HUDSmall 帧中心为 480p `(806,392)`、16×16 逻辑帧 `(790,376)-(822,408)`；末位口袋主动道具 0.5 缩放图标 32×32 px 帧为 `(782,374)-(814,406)`；槽位框四周保留约 4 px 余量。 |
-| `held_trinkets` | `FUN_00904610` 调用 `FUN_008fe610`（饰品图标/阴影绘制）、`FUN_008f9cc0` | 1. **来源与职责**：左下角饰品槽，最多 2 个饰品槽（Mom's Purse / Belly Button）；槽位身份由配置绑定到 `trinket_0/1`。<br>2. **基准布局**：默认 `HudOffset=1.0000` 下 `FUN_00904610` 传入的图标帧左上锚点（逻辑像素）：上方斜排的 `trinket_1` 为逻辑 `(20,172)`（480p `(40,344)`），下方斜排的 `trinket_0` 为逻辑 `(44,196)`（480p `(88,392)`）；两者均为 32×32 逻辑像素图标帧（480p 64×64）。<br>3. **阴影绘制规则**：`FUN_008fe610` 先在右下偏移 +2 逻辑像素（480p +4 px）处绘制 30% 透明黑色阴影轮廓，再绘制正常/金色饰品彩色图标。<br>4. **贴图可见极值**：全部 189 种饰品贴图（含 Monkey Paw 的 32×32 动画帧，金色饰品与普通饰品同形）透明像素并集为源帧 `x=1..31, y=0..31`；计入右下阴影后最坏可见内容并集为 `trinket_1` `(42,344)-(108,412)`、`trinket_0` `(90,392)-(156,460)`。<br>5. **槽位框与父区域**：槽位框在可见内容并集四周保留约 4 px 余量：`trinket_0` `(86,388)-(160,464)`、`trinket_1` `(38,340)-(112,416)`（均为 74×76）；父区域 `held_trinkets` 取两槽位框并集 `(38,340)-(160,464)`。<br>6. **重叠与绑定说明**：两个槽位帧及裁剪框均允许重叠（两框重叠约 26×28），`trinket_0` 框可包含 `trinket_1` 右下边缘像素；槽位身份由配置绑定，不要求模型自行拆分。 |
-| `resources` | `FUN_00904610` 资源绘制块、`gfx/ui/hudpickups.anm2` | 1. **来源与通用布局**：左侧资源绘制块，包含金币、炸弹、钥匙（金钥匙/金炸弹仅图标变化，Giga Bomb 放大图标覆盖金炸弹图标），以及角色特殊资源：Bethany 灵魂充能行、Tainted Bethany 血液充能行、Tainted ??? 便便计数（替代炸弹行）+ 资源行右侧 6 格粪便效果队列；最多 6 行，行距约 12 逻辑像素（特殊条件下 11）。<br>2. **角色专属形态与识别边界**：角色专属资源形态按外部上下文 `player_character_id` 选择；基础资源数量与角色专属计数数字为直接显示文字，不由视觉模型识别，允许程序直接从游戏读取；`golden_key`/`golden_bomb`/`giga_bomb` 图标状态、粪便效果队列图标/高亮/括号仍须视觉识别。Tainted Isaac 被动道具槽位列表（`hud.passive_items`）见下 `passive_items` 变体；Tainted ??? 资源行右侧 6 格粪便效果队列见下 `poop_spell_slots` 变体。<br>3. **通用基础资源图标槽总则**：已校准槽位只截取图标本身；金币图标（`hudpickups.anm2` 帧 `(0,0)`）无特殊外观形态，直接忽略（不设置视觉识别槽；金币数由程序直读）。<br>4. **`resources_bomb_icon` 炸弹图标槽**：`(40,114)-(70,142)`；普通/金炸弹使用 `hudpickups.anm2` 帧 `(0,1)`/`(3,1)`，480p 可见范围 `x42..67, y114..139`；Giga Bomb 帧 `(6,1)` 更大，480p 贴图范围 `x40..71, y114..143`，其右缘与右侧数字黑描边（数字自 `x=70` 起）重叠、下缘与下方钥匙图标顶部重叠；槽位取 `(40,114)-(70,142)`，覆盖普通/金炸弹完整图标与 Giga Bomb 可见主体及底部轮廓，排除右侧数字文字与钥匙主体（与数字/下方图标共享的描边列/行不纳入）。<br>5. **`resources_key_icon` 钥匙图标槽**：`(48,140)-(66,164)`；普通/金钥匙使用 `hudpickups.anm2` 帧 `(1,0)`/`(1,1)`，480p 可见范围 `x48..65, y140..163`，槽位紧贴图标可见范围并排除右侧钥匙数量数字（数字自 `x=70` 起）。<br>6. **父区域与任务绑定**：父区域 `resources` 取两个图标槽位框并集 `(40,114)-(70,164)`；两槽位共享任务类型 `hud_resources`，槽位身份由程序绑定到 `resources_bomb_icon`/`resources_key_icon`。 |
-| `passive_items` | `FUN_00904610`（PlayerType 21 分支调用 `FUN_008ffe30`） | 1. **来源与职责**：Tainted Isaac（`player_character_id=21`）左上角被动道具槽位列表；由 `FUN_008ffe30` 按 2 行网格绘制被动道具图标、空槽灰点与选中白框；作为角色识别变体，`variant_rule.selector_field=player_character_id`，仅 `when_value=21` 选中本变体。<br>2. **变体选择与回退**：未命中（其他角色或角色未知）时 `fallback=default`，基础 `slots=[]`，不产生槽位裁剪/识别；选中 `tainted_isaac` 变体后才启用 12 个槽位。<br>3. **布局与坐标**：默认 `HudOffset=1.0000` 下槽位网格原点（slot 0 的 32×32 帧左上角）为 480p `(116,90)`，列/行步距均为 12 逻辑像素（480p 24 px）；槽位帧为 32×32；视觉上无 Birthright 时为 2×4（8 槽），持有 Birthright（619）时为 2×6（12 槽）；选中白框为 24×24（帧内偏移 +4 px），空槽灰点为 4×4 居中。<br>4. **固定 12 槽切分**：无论是否持有 Birthright，本变体都按 2×6 固定切分为 12 个槽位（`passive_item_0`~`passive_item_11`，`slot_value` 0~11，按行优先：slot 0~5 为上行，slot 6~11 为下行）；不设置 8 槽变体。没有道具/非 Birthright 额外位置由模型识别为空结果。<br>5. **槽位框（32×32）**：上行 `passive_item_0` `(116,90)-(148,122)`、`1` `(140,90)-(172,122)`、`2` `(164,90)-(196,122)`、`3` `(188,90)-(220,122)`、`4` `(212,90)-(244,122)`、`5` `(236,90)-(268,122)`；下行 `6` `(116,114)-(148,146)`、`7` `(140,114)-(172,146)`、`8` `(164,114)-(196,146)`、`9` `(188,114)-(220,146)`、`10` `(212,114)-(244,146)`、`11` `(236,114)-(268,146)`；相邻槽位框重叠 8 px（帧 32、步距 24），按现有槽位重叠规则处理，可能包含相邻层级边缘像素。<br>6. **父区域与任务绑定**：父区域 `passive_items` 取 12 槽并集 `(116,90)-(268,146)`；`output_scope=/hud/passive_items/slots`、`task_type=hud_passive_item_slot`。 |
-| `poop_spell_slots` | `FUN_00904610`（PlayerType 25 分支调用 `FUN_00901210`）、`gfx/ui/ui_poops.anm2` | 1. **来源与职责**：Tainted ???（`player_character_id=25`）资源行右侧 6 格粪便效果队列；由 `FUN_00901210` 绘制当前放大图标与其余小图标；作为角色识别变体，`variant_rule.selector_field=player_character_id`，仅 `when_value=25` 选中本变体。<br>2. **变体选择与回退**：未命中（其他角色或角色未知）时 `fallback=default`，基础 `slots=[]`，不产生槽位裁剪/识别；选中 `tainted_blue_baby` 变体后启用 6 个槽位；炸弹行固定便便图标无变体、不设识别槽（见 `resources` 行）。<br>3. **布局与放大规则**：默认 `HudOffset=1.0000` 下 6 槽中心纵坐标约 480p `y=106`，槽位横向中心从 `x=132` 起每 24 px 递增（`x=132,156,180,204,228,252`）。slot 0 始终对应当前最左侧待使用大便（白色括号选中），使用 `ui_poops` 的 24×24 大帧按 2× 绘制为 48×48 屏幕帧，左上角 `(108,82)`；白框约 `(112,86)-(152,126)`。slot 1~5 使用 16×16 小帧按 2× 绘制为 32×32 屏幕帧，左上角分别为 `(140,90)`、`(164,90)`、`(188,90)`、`(212,90)`、`(236,90)`，间距 24 px。使用 Hold 会把当前最左侧大便存入 Hold 并循环到下一个（原 slot 1 移到最左成为新 slot 0 并放大；不存在第二槽原位放大、第一槽变小的状态）。<br>4. **槽位框**：`poop_spell_slot_0` `(108,82)-(156,130)`（48×48，覆盖放大图标与白框）；`poop_spell_slot_1` `(140,90)-(172,122)`、`slot_2` `(164,90)-(196,122)`、`slot_3` `(188,90)-(220,122)`、`slot_4` `(212,90)-(244,122)`、`slot_5` `(236,90)-(268,122)`（均为 32×32）；`slot_value` 0~5；slot 0 与 slot 1 裁剪框存在重叠（x140..155,y90..129），按现有槽位重叠规则允许，slot 1 可见内容左缘可能被放大 slot 0 遮挡/带入邻位边缘像素。<br>5. **父区域与任务**：父区域 `poop_spell_slots` 取 6 槽并集 `(108,82)-(268,130)`；`output_scope=/hud/resources/character_specific/poop_spell_slots`、`task_type=hud_poop_spell_slot`；同一任务类型处理两种槽位尺寸（slot 0 大图、slot 1~5 小图），由输入预处理统一适配后分别裁剪识别；槽位身份/序号由配置 `slot_value` 绑定，输出仍为 6 项（slot 0~5）。 |
-| `boss_health_bar` | `FUN_00904610` 末尾 Boss 血条块、`gfx/ui/ui_bosshealthbar*.png` | 1. **来源与职责**：绘制当前 Boss 血条背景、图标（普通骷髅/小号骷髅/石质头像）与填充条；普通/小 Boss/静态/石质样式共用居中区域。<br>2. **位置与变体**：`variant_rule.selector_field = boss_hp_on_bottom`，对应游戏设置 `BossHpOnBottom`（默认 `true` 即底部，`false` 为顶部）。默认 `HudOffset=1.0000` 时普通/小 Boss/静态样式以逻辑宽 148 居中（480p 条框原点 `(279,16)` 顶部 / `(279,400)` 底部，高 64），石质样式宽 64 同轴居中。<br>3. **可见范围**：三组 150×64 贴图背景帧（普通/静态 `x=3..133, y=5..24`；mini `x=5..133, y=8..24`，局部坐标含 30% 透明阴影）按 2× 绘制，石质 64×32 贴图内容 `x=4..61, y=5..24` 位于其内；填充条与石质 `%d/%d` 文本均在上述可见范围内。<br>4. **区域框**：按所有样式可见内容并集（含透明阴影）取紧贴框，不加额外留边：默认/底部 `(285,410)-(547,450)`，`boss_hp_on_bottom=false` 顶部 `(285,26)-(547,66)`（均为 262×40）。 |
+| `health` | 血量网格与右侧额外生命数字，区域框 `(112,24)-(328,132)`。单血条 `hud.health.hearts` 最多 24 槽，按 6 列×最多 4 行排列（列起点 480p `x=126/150/174/198/222/246`，行起点 `y=38/58/78/98`，步距 24/20）；双血条时主条（高亮）占上行、`health.secondary` 暗显第二组占下一行，主/副各最多 6 槽，暗显不是空槽。右侧额外生命计数文本由程序直读回填 `health.extra_lives`，不属视觉识别目标；框右侧按两位数/后缀留量，底部覆盖第 4 行。 | [health.png](../../../examples/hud_regions/health.png) |
+| `active_items_top_left`（`active_primary` / `active_secondary`） | 左上主/副主动道具槽（副槽为 Schoolbag，允许空槽）。`active_primary` `(55,16)-(124,98)` 覆盖主图标、右侧主槽充能条（含 The Battery 同条橙黄额外刻度）及 Book of Virtues 等可见叠层（叠层换算后约 `x=56..104, y=28..91`），左边界由 `57` 扩至 `55` 以完整覆盖叠层；`active_secondary` `(12,16)-(60,66)` 覆盖副图标与左侧可见充能条（默认 `HudOffset=1.0000` 的 `active_secondary_slot.png` 左侧可见绿色三格条；`scratch/model_output_review/charge/06`、`09` 偏移 0 左边缘无独立可见条不代表副槽恒无条）。两框允许边缘重叠，均可能带入邻槽边缘像素；`selected` 按槽位（`primary→true`、`secondary→false`），主/副槽与口袋主动充能字段均仅按当帧可见条输出：有刻度 `charge` 及同条橙黄 `overcharge`、无刻度 `full`、无条/出画不可判三项 `null`，不由内部数值补全；`extra_hud` 的 `kind` 需按画面图标与组合判断。 | [active_primary_slot.png](../../../examples/hud_regions/active_primary_slot.png) · [active_secondary_slot.png](../../../examples/hud_regions/active_secondary_slot.png) |
+| `pocket`（`pocket_slot_0` ~ `pocket_slot_3`） | 右下角口袋区域，输出范围 `/hud/pocket/slots`，固定 4 项有序槽位 `slot=0,1,2,3`（空槽仍保留条目）。`slot 0` 为最前方大图标与名称/充能条，`(758,406)-(826,474)`；`slot 1~3` 为后位缩小图标或牌背，自前向后依次向上排列：`slot 1` `(781,390)-(826,432)`、`slot 2` `(781,370)-(826,412)`、`slot 3` `(781,350)-(826,392)`；父区域取四槽并集 `(758,350)-(826,474)`。后位口袋主动道具在右侧带小充能条，已包含在各槽框内；三后位框彼此及与前位框允许重叠，可能含邻层边缘像素。前位左界 `x=758` 兼顾主动道具左缘与旧示例文字避让，较长名称文字末尾可能少量落入前位框左侧。 | [pocket_front.png](../../../examples/hud_regions/pocket_front.png)（slot 0） · [pocket_middle.png](../../../examples/hud_regions/pocket_middle.png)（slot 1） · [pocket_back.png](../../../examples/hud_regions/pocket_back.png)（slot 2） |
+| `held_trinkets`（`trinket_0` / `trinket_1`） | 左下饰品槽，最多 2 槽（Mom's Purse / Belly Button），框含右下阴影，两框可重叠并可能带入邻位边缘像素。Modeling Clay（166）在当前槽位内改变模拟显示的收藏品外观，`display_collectible_id` 仅凭画面识别；槽位范围不变。 | [trinket_0.png](../../../examples/hud_regions/trinket_0.png) · [trinket_1.png](../../../examples/hud_regions/trinket_1.png) |
+| `resources`（`resources_bomb_icon` / `resources_key_icon`） | 左侧炸弹/钥匙图标槽，金币无特殊外观不设槽，数量与角色专属计数由程序直读；金色/Giga 图标状态与粪便队列仍须视觉识别，两槽排除右侧数字（炸弹槽另排除钥匙主体）。Tainted ??? 炸弹行由固定便便图标替代，不输出 `bombs`/`golden_bomb`/`giga_bomb`；其 6 格队列见 `poop_spell_slots`。 | [resources_bomb_icon.png](../../../examples/hud_regions/resources_bomb_icon.png) · [resources_key_icon.png](../../../examples/hud_regions/resources_key_icon.png) |
+| `passive_items` | Tainted Isaac 左上被动道具列表（`player_character_id=21` 选 `tainted_isaac`，否则 `default` 不识别）。固定共用 2×6 共 12 个物理格（`passive_item_0..11`，父区域 `(116,90)-(268,146)`，格 32×32、步距 24/24），由程序先看父区**同帧可见网格**（图标、灰点与完整可见布局）判别 2×4 或 2×6，再按 `grid_rule.layouts` 映射到显示 `slot`：2×4 取物理格 `[0,1,2,3,6,7,8,9]` 两行按 4 列重排为显示 slot `0..7`（可见范围 `(116,90)-(220,146)`），2×6 物理格 `0..11` 恒等映射为显示 slot `0..11`（可见范围 `(116,90)-(268,146)`）；无法明确判别时 `passive_items=null`，不读取外部 Birthright 或道具状态直读。相邻框重叠可含邻位边缘像素。 | [passive_items.png](../../../examples/hud_regions/passive_items.png) |
+| `poop_spell_slots` | Tainted ??? 资源行右侧 6 格粪便队列（`player_character_id=25` 选 `tainted_blue_baby`，否则 `default` 不识别），slot 0 恒为最左放大项并在 Hold 后循环、slot 1~5 为小图，slot 0/1 可重叠，炸弹行便便图标不设槽。 | [poop_spell_slots.png](../../../examples/hud_regions/poop_spell_slots.png) |
+| `boss_health_bar` | Boss 血条背景/图标/填充条，normal/mini/static/stone 四种样式共用居中区域，`boss_hp_on_bottom=false` 选 `top`、默认底部，框紧贴含透明阴影的可见并集不留边。石质血条 `%d/%d` 波次数字（如 `1/6`、`3/6`）位于同一框内，按协议 2.0 由画面字形识别 `wave_current`/`wave_total`，此时 `fill=null`。 | [boss_health_bar_bottom.png](../../../examples/hud_regions/boss_health_bar_bottom.png) · [boss_health_bar_top.png](../../../examples/hud_regions/boss_health_bar_top.png) |
 
-## 示例截图
+## Tainted Isaac 被动道具网格映射
 
-示例图均来自实际运行的游戏画面，红色实线框仅用于展示对应裁剪范围参考。
+- 实图依据：默认 `HudOffset=1.0000` 的 Birthright 12 槽示例 `examples/hud_regions/passive_items.png` 为 2×6 网格，物理格原点 `(116,90)`、格 32×32、列/行步距 24，父区域 `(116,90)-(268,146)`；`scratch/model_output_review/hud/10~12` 的 2×4 状态换算回默认偏移后同样位于左上原点与 24 px 步距，实际可见列为 `x=116/140/164/188`，灰点落在第二行后两列，可见范围 `(116,90)-(220,146)`，右侧 `x=220..268` 无格子。
+- 映射规则：配置中的 12 个 `slots` 是物理格（`slot_value` 0~11 为 2×6 物理索引），不是最终输出 `slot`；`grid_rule.layouts` 给出两套 `display_physical_indices` 与反向 `physical_to_display`。2×4 时显示 slot `0..7` 对应物理索引 `[0,1,2,3,6,7,8,9]`（上行物理 0~3、下行物理 6~9，按 4 列行优先重排）；2×6 时显示 slot `0..11` 对应物理索引 `0..11`。
+- 判别与歧义：程序先检查父区域同帧可见网格是 2×4 还是 2×6（图标、灰点与完整可见布局均计入），再选择映射；不引入外部 Birthright 选择器，也不按外部道具直读。网格被遮挡、裁切或无法明确判别时按 `grid_rule.ambiguity` 输出 `passive_items=null`。
 
-### `health`（默认 `HudOffset=1.0000`；抹大拉 + 长子名分 3 排满心 + 嗝屁猫额外生命）
+## 边界约定
 
-![health](../../../examples/hud_regions/health.png)
-
-### `active_primary` 主主动道具槽（默认 `HudOffset=1.0000`，The D6 充能 3/6 + 副主动 The Book of Belial）
-
-![active_primary_slot](../../../examples/hud_regions/active_primary_slot.png)
-
-### `active_secondary` 副主动道具槽（默认 `HudOffset=1.0000`，The Book of Belial 满充能 + 左侧充能条）
-
-![active_secondary_slot](../../../examples/hud_regions/active_secondary_slot.png)
-
-### `pocket_front` 右下角口袋前排（Flip 口袋主动道具大图标与充能条；左边界排除名称文字）
-
-![pocket_front](../../../examples/hud_regions/pocket_front.png)
-
-### `pocket_middle` 右下角口袋中位（Flip 口袋主动道具小图标与充能条）
-
-![pocket_middle](../../../examples/hud_regions/pocket_middle.png)
-
-### `pocket_back` 右下角口袋末位（Flip 口袋主动道具小图标与充能条）
-
-![pocket_back](../../../examples/hud_regions/pocket_back.png)
-
-### `trinket_0` 主饰品槽（默认 `HudOffset=1.0000`，Bloody Penny 右/下极值；同帧 `trinket_1` 为 Chewed Pen 左极值）
-
-![trinket_0](../../../examples/hud_regions/trinket_0.png)
-
-### `trinket_1` 第二饰品槽（默认 `HudOffset=1.0000`，AAA Battery 上极值；同帧 `trinket_0` 为 Bloody Penny）
-
-![trinket_1](../../../examples/hud_regions/trinket_1.png)
-
-### `resources_key_icon` 钥匙图标槽（默认 `HudOffset=1.0000`，Golden Key 示例）
-
-![resources_key_icon](../../../examples/hud_regions/resources_key_icon.png)
-
-### `resources_bomb_icon` 炸弹图标槽（默认 `HudOffset=1.0000`，Giga Bomb 最大图标范围示例）
-
-![resources_bomb_icon](../../../examples/hud_regions/resources_bomb_icon.png)
-
-### `passive_items` 变体（默认 `HudOffset=1.0000`，Tainted Isaac 12 槽；同一角色全部槽位框同图）
-
-![passive_items](../../../examples/hud_regions/passive_items.png)
-
-### `poop_spell_slots` 变体（默认 `HudOffset=1.0000`，Tainted ??? 6 槽；同一角色全部槽位框同图）
-
-![poop_spell_slots](../../../examples/hud_regions/poop_spell_slots.png)
-
-### `boss_health_bar`（底部变体 / 默认）
-
-![boss_health_bar_bottom](../../../examples/hud_regions/boss_health_bar_bottom.png)
-
-### `boss_health_bar`（`boss_hp_on_bottom=false` 顶部变体）
-
-![boss_health_bar_top](../../../examples/hud_regions/boss_health_bar_top.png)
-
-## 备注与边界
-
-- 布局与截图统一固定使用默认 `HudOffset=1.0000`；`HudOffset` 不是外部上下文字段，不在运行时动态切换。
-- 画面直接显示的文字/数字不由视觉模型识别，允许程序直接从游戏读取回填；须视觉识别的字段按输出协议执行。
-- 小地图/完整楼层地图由后端决策程序内部维护，不进行视觉识别；前端不设置地图识别区域或输出字段。
-- 识别区域框可能包含少量相邻 HUD/背景余量及槽位间重叠边缘像素；具体模型输入预处理与槽位归一化由后续裁剪适配器实现。
+- 画面直接显示的文字与数字由程序直读，不属视觉识别目标；协议 2.0 明确石质 Boss 血条波次数字由同帧画面字形读取，Modeling Clay 显示收藏品与 `extra_hud` 条目也按画面识别。
+- 小地图/完整楼层地图由后端维护，不设视觉识别区域或输出字段。
+- 识别框可能含少量相邻 HUD/背景余量及槽位重叠像素，裁剪预处理与归一化由后续适配器实现。

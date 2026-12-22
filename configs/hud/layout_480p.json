@@ -12,7 +12,7 @@
         "x_min": 112,
         "y_min": 24,
         "x_max": 328,
-        "y_max": 112
+        "y_max": 132
       }
     },
     {
@@ -29,7 +29,7 @@
         {
           "slot_id": "active_primary",
           "box_480p": {
-            "x_min": 57,
+            "x_min": 55,
             "y_min": 16,
             "x_max": 124,
             "y_max": 98
@@ -52,46 +52,57 @@
     },
     {
       "region_id": "pocket",
-      "output_scope": "/hud/pocket",
+      "output_scope": "/hud/pocket/slots",
       "task_type": "hud_pocket_slot",
       "box_480p": {
         "x_min": 758,
-        "y_min": 370,
+        "y_min": 350,
         "x_max": 826,
         "y_max": 474
       },
       "slots": [
         {
-          "slot_id": "pocket_front",
+          "slot_id": "pocket_slot_0",
           "box_480p": {
             "x_min": 758,
             "y_min": 406,
             "x_max": 826,
             "y_max": 474
           },
-          "slot_value": "front",
+          "slot_value": 0,
           "role": "pocket_slot"
         },
         {
-          "slot_id": "pocket_middle",
+          "slot_id": "pocket_slot_1",
           "box_480p": {
             "x_min": 781,
             "y_min": 390,
             "x_max": 826,
             "y_max": 432
           },
-          "slot_value": "middle",
+          "slot_value": 1,
           "role": "pocket_slot"
         },
         {
-          "slot_id": "pocket_back",
+          "slot_id": "pocket_slot_2",
           "box_480p": {
             "x_min": 781,
             "y_min": 370,
             "x_max": 826,
             "y_max": 412
           },
-          "slot_value": "back",
+          "slot_value": 2,
+          "role": "pocket_slot"
+        },
+        {
+          "slot_id": "pocket_slot_3",
+          "box_480p": {
+            "x_min": 781,
+            "y_min": 350,
+            "x_max": 826,
+            "y_max": 392
+          },
+          "slot_value": 3,
           "role": "pocket_slot"
         }
       ]
@@ -322,7 +333,81 @@
                 "slot_value": 11,
                 "role": "passive_item"
               }
-            ]
+            ],
+            "grid_rule": {
+              "selector_source": "same_frame_visible_grid",
+              "external_birthright_allowed": false,
+              "physical_grid": {
+                "columns": 6,
+                "rows": 2,
+                "slot_count": 12,
+                "cell_size_480p": {
+                  "width": 32,
+                  "height": 32
+                },
+                "step_480p": {
+                  "x": 24,
+                  "y": 24
+                }
+              },
+              "layouts": [
+                {
+                  "layout_id": "grid_2x4",
+                  "visible_columns": 4,
+                  "visible_rows": 2,
+                  "slot_count": 8,
+                  "visible_box_480p": {
+                    "x_min": 116,
+                    "y_min": 90,
+                    "x_max": 220,
+                    "y_max": 146
+                  },
+                  "display_physical_indices": [0, 1, 2, 3, 6, 7, 8, 9],
+                  "physical_to_display": {
+                    "0": 0,
+                    "1": 1,
+                    "2": 2,
+                    "3": 3,
+                    "6": 4,
+                    "7": 5,
+                    "8": 6,
+                    "9": 7
+                  }
+                },
+                {
+                  "layout_id": "grid_2x6",
+                  "visible_columns": 6,
+                  "visible_rows": 2,
+                  "slot_count": 12,
+                  "visible_box_480p": {
+                    "x_min": 116,
+                    "y_min": 90,
+                    "x_max": 268,
+                    "y_max": 146
+                  },
+                  "display_physical_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                  "physical_to_display": {
+                    "0": 0,
+                    "1": 1,
+                    "2": 2,
+                    "3": 3,
+                    "4": 4,
+                    "5": 5,
+                    "6": 6,
+                    "7": 7,
+                    "8": 8,
+                    "9": 9,
+                    "10": 10,
+                    "11": 11
+                  }
+                }
+              ],
+              "ambiguity": {
+                "output": "passive_items",
+                "value": null,
+                "rule": "先看父区同帧可见网格布局（图标、灰点与完整可见布局）判别 2×4 或 2×6；无法明确判别时 passive_items=null，不按外部 Birthright 或道具直读"
+              }
+            }
           }
         ],
         "fallback": "default"
