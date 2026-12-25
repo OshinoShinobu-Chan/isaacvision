@@ -61,6 +61,7 @@ def check(root: Path, expected_size: tuple[int, int], *, wide: bool = False) -> 
         raise RuntimeError("expected two complete runs with matching archive counts")
     traced = draws = 0
     phases = [0, 0, 0, 0]
+    console = [0, 0, 0]
     for block in sorted((root / "runs").rglob("*.ivc")):
         for meta, pixels, trace in read_block(block):
             width, height = meta["width"], meta["height"]
@@ -97,6 +98,11 @@ def check(root: Path, expected_size: tuple[int, int], *, wide: bool = False) -> 
             draws += count
             traced += 1
             phases[index >> 14] += 1
+            if index >= 0xc000:
+                console[(index >> 12) - 12] += 1
+    print("Frames before console / open or unavailable / after recovery:", console)
+    if console[1] or min(console[0], console[2]) < 2:
+        raise RuntimeError("unexpected frames across the console pause")
     if wide:
         print("Frames before / during 4:3 / after recovery / second game:", phases)
         before, invalid, after, second = phases

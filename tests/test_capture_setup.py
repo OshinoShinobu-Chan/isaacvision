@@ -938,6 +938,11 @@ class CaptureSetupTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "比例检测.*更新采集插件"):
                     setup.check_addon(self.bundle, digest)
 
+    def test_v10_addon_requires_console_update(self):
+        digest = "D70C11F096FE0434A53B5779DB0EB57D066644F9051C2772853AA02E5F6446F7"
+        with self.assertRaisesRegex(RuntimeError, "控制台.*更新采集插件"):
+            setup.check_addon(self.bundle, digest)
+
     def test_launch_persists_each_window_size_before_steam(self):
         self._activate()
         manifest = self.root / "install.json"

@@ -22,6 +22,8 @@ STRIDE = MAX_PIXELS_BYTES + MAX_TRACE + HEADER
 SIZE = HEADER + COUNT * STRIDE
 SLOT = struct.Struct("<IIQQqqIIIIII")
 WRONG_ASPECT = 7
+CONSOLE_OPEN = 8
+CONSOLE_UNAVAILABLE = 9
 STATUS = {
     0: "等待游戏初始化",
     1: "",
@@ -31,6 +33,8 @@ STATUS = {
     5: "画面尺寸不支持，请尝试普通窗口",
     6: "显卡回读失败",
     WRONG_ASPECT: "画面比例不符，采集已暂停。请调至 16:9，或在助手选择窗口尺寸后重新启动。",
+    CONSOLE_OPEN: "控制台已打开，采集暂停。关闭控制台后自动继续。",
+    CONSOLE_UNAVAILABLE: "无法确认控制台状态，采集暂停。若持续出现，请检查游戏版本和采集插件。",
 }
 OVERLAYS = {1: "Steam", 2: "Discord", 4: "RTSS", 8: "NVIDIA"}
 
@@ -94,7 +98,7 @@ class Bridge:
                 raise ctypes.WinError(ctypes.get_last_error())
             if not expected_exe.samefile(path.value):
                 raise ValueError("启动来源与安装记录不一致")
-            name = rf"Local\IsaacVision.Test.v3.{pid}"
+            name = rf"Local\IsaacVision.Test.v4.{pid}"
             handle = k.OpenFileMappingW(6, False, name)
             if not handle:
                 error = ctypes.get_last_error()
@@ -105,12 +109,12 @@ class Bridge:
                 self._buf = mmap.mmap(-1, SIZE, tagname=name, access=mmap.ACCESS_WRITE)
             finally:
                 k.CloseHandle(handle)
-            if struct.unpack_from("<8sII", self._buf) != (b"IVCAP03\0", COUNT, STRIDE):
+            if struct.unpack_from("<8sII", self._buf) != (b"IVCAP04\0", COUNT, STRIDE):
                 raise ValueError("采集组件版本不匹配")
             self._frequency = struct.unpack_from("<Q", self._buf, 48)[0]
             if self._frequency == 0:
                 raise ValueError("无效的单调时钟频率")
-            self._ready = k.OpenEventW(0x100000, False, rf"Local\IsaacVision.Ready.v3.{pid}")
+            self._ready = k.OpenEventW(0x100000, False, rf"Local\IsaacVision.Ready.v4.{pid}")
             if not self._ready:
                 raise ctypes.WinError(ctypes.get_last_error())
         except BaseException:

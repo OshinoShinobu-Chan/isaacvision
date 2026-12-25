@@ -120,6 +120,14 @@ class ModMonitorTests(unittest.TestCase):
         self.append("IVOBS1|start|1|continued=0\n" + FRAME)
         self.assertEqual(self.recorder.rate(), 30)
 
+    def test_console_does_not_count_towards_missing_observer_timeout(self):
+        self.append(ROOM)
+        self.assertEqual(self.check(), 0)
+        self.now += 10
+        self.assertEqual(self.monitor.check(self.recorder, self.now, console_paused=True), 0)
+        self.assertEqual(self.check(10), 0)
+        self.assertEqual(self.check(3), hud.MOD_SILENT)
+
     def test_only_valid_single_player_frame_recovers_from_silent(self):
         self.append(ROOM)
         self.assertEqual(self.check(), 0)

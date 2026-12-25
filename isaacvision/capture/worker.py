@@ -12,7 +12,8 @@ from pathlib import Path
 
 from . import CAPTURE_VERSION, consent, hud
 from .aspect import WINDOW_SIZES, matches_aspect
-from .bridge import Bridge, COUNT, STATUS, WRONG_ASPECT, overlay_names
+from .bridge import (Bridge, CONSOLE_OPEN, CONSOLE_UNAVAILABLE, COUNT, STATUS,
+                     WRONG_ASPECT, overlay_names)
 from .recorder import Recorder, save_status
 from .tray import Tray
 from .validation import is_reparse, sha256
@@ -55,6 +56,8 @@ def _description(recorder: Recorder, native: dict, paused: bool) -> str:
         return "已暂停 · " + "、".join(native["overlay_pending"]) + " 组件已加载，请在助手主界面确认叠加层风险"
     if native["status"] == 2 and native.get("overlay_approved"):
         return "已确认叠加层风险，请切回游戏等待画面刷新"
+    if native["status"] == CONSOLE_OPEN and paused:
+        return "控制台已打开，采集暂停。关闭后仍需在托盘选择「继续采集」。"
     if recorder.reason:
         return recorder.reason
     if native["status"] not in (1, WRONG_ASPECT):
@@ -97,7 +100,8 @@ class _StartupWindow:
         elif now >= self._deadline:
             self.target = None
             self.message = f"启动时未能确认 {w}×{h}，请检查游戏窗口。"
-        elif not self._submitted and native["foreground"] and native["status"] in (1, 2, 5, WRONG_ASPECT):
+        elif (not self._submitted and native["foreground"]
+              and native["status"] in (1, 2, 5, WRONG_ASPECT, CONSOLE_OPEN)):
             hwnd = bridge.game_window()
             if not hwnd:
                 return
@@ -192,7 +196,8 @@ def run_worker(bridge: Bridge, recorder: Recorder, *, game: Path | None = None,
             recorder.update(native)
             adjusting = window.target is not None and native["status"] == 1
             badge = meter.update(recorder, native, paused.is_set() or adjusting, now, accepted)
-            mod_state = monitor.check(recorder, now)
+            console_paused = native["status"] in (CONSOLE_OPEN, CONSOLE_UNAVAILABLE)
+            mod_state = monitor.check(recorder, now, console_paused=console_paused)
             if mod_state != warning:
                 warning = mod_state
                 last_notice = 0
@@ -246,7 +251,8 @@ def run_worker(bridge: Bridge, recorder: Recorder, *, game: Path | None = None,
             if prompt:
                 prompt.close()
         detail = recorder.reason or (text if not recorder.stats else "")
-        if not detail and last_status == WRONG_ASPECT and not recorder.stats.get("frames"):
+        if (not detail and last_status in (WRONG_ASPECT, CONSOLE_OPEN, CONSOLE_UNAVAILABLE)
+                and not recorder.stats.get("frames")):
             detail = text
         if pending:
             detail = "未确认叠加层风险：" + "、".join(overlay_names(pending)) + "。下次启动请在助手主界面确认。"

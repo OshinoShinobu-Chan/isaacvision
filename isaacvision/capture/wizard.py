@@ -122,7 +122,7 @@ class Wizard:
         if update:
             self.launch_button.state(["disabled"])
             self.update_button.pack(anchor="w", before=self.buttons)
-            self.notice.set("检测到旧版采集插件（缺少比例检测）。可单独更新插件，或点击「安装并启动」确认重装。")
+            self.notice.set("旧版采集插件缺少控制台检测。请点击「更新采集插件」，无需重装。")
             return
         self.launch_button.state(["!disabled"])
         self._installed = True
@@ -246,6 +246,7 @@ class Wizard:
         ttk.Label(frame, text="点启动时保存。每次启动只调整一次普通窗口，从 Steam 启动也生效。",
                   foreground="#145c65").pack(anchor="w", pady=(2, 0))
         text = (
+            "插件只读游戏内的控制台开关状态。打开控制台时暂停采集，完全收起后自动继续。\n"
             "请启用 IsaacVision Observer，其他 Mod 无需卸载。关闭叠加层和滤镜。"
             "发现叠加层组件时会暂停采集，请在本窗口确认风险后继续。"
             "启动时可能短暂显示 ReShade 提示。工具不改存档，不要求全成就；启用 Mod 可能影响成就。\n\n"
@@ -307,7 +308,7 @@ class Wizard:
         webbrowser.open("https://reshade.me/")
 
     def _update(self) -> None:
-        if not messagebox.askyesno("更新采集插件", "只替换游戏目录中已识别的旧版 IsaacVision.addon32（缺少比例检测）。"
+        if not messagebox.askyesno("更新采集插件", "只替换游戏目录中已识别的旧版 IsaacVision.addon32（缺少控制台检测）。"
                                    "\n保留 ReShade、配置、其他 Mod 和采集数据。确认更新？", parent=self.window):
             return
         try:

@@ -36,6 +36,14 @@ int kClientWidth = 854;
 int kClientHeight = 480;
 constexpr wchar_t kWindowClass[] = L"IsaacVisionSyntheticCaptureSmoke";
 constexpr wchar_t kWindowTitle[] = L"IsaacVision synthetic capture test";
+// Only the root slot is supplied by the fixture. The add-on follows the same
+// pointer and reads the same field as it does for the supported executable.
+struct SyntheticGame {
+    uint8_t padding[0x1bb80];
+    uint32_t console;
+};
+SyntheticGame game{};
+SyntheticGame *game_slot = &game;
 // Outer window size requested at creation time; used to lift Windows' default
 // maximum tracking size so windows larger than the desktop are not clamped.
 int g_window_width = 0;
@@ -47,7 +55,7 @@ constexpr double kGame1Seconds = 6.0;
 // The wide V10 test resizes and restores during the first single-player run.
 constexpr double kWideGame1Seconds = 12.0;
 constexpr double kGapSeconds = 0.25;
-constexpr double kGame2Seconds = 4.0;
+constexpr double kGame2Seconds = 6.0;
 constexpr double kTailSeconds = 0.5;
 
 struct Timeline {
@@ -393,6 +401,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
         window_x, window_y, window_width, window_height,
         nullptr, nullptr, instance, nullptr);
     if (!hwnd) goto cleanup;
+    if (!SetPropW(hwnd, L"IV_SMOKE_GAME", &game_slot)) goto cleanup;
 
     {
         RECT created_client{};
@@ -454,6 +463,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
         bool hidden_stole_focus = false;
         enum class Resize { Startup, Recording, Invalid, Restoring, Recovered };
         Resize step = Resize::Startup;
+        enum class Console { Before, Opening, Open, Transition, Closing, Invalid, Missing, After, Done };
+        Console stage = Console::Before;
 
         auto pump_messages = [&]() -> bool {
             MSG msg{};
@@ -482,7 +493,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
                     }
                 }
                 phase = due;
-                if (wide && phase == Phase::Game2) game_frame = 0xc000;
+                if (phase == Phase::Game2) game_frame = 0xc000;
                 if (phase == Phase::Game1 || phase == Phase::Game2) {
                     ++seq;
                     if (!write_start(log_file, seq)) {
@@ -538,13 +549,67 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
                     hidden_stole_focus = true;
                 }
             }
+            const auto status = property(hwnd, L"IV_SMOKE_STATUS");
+            const auto hz = property(hwnd, L"IV_SMOKE_HZ");
+            const unsigned low = prop_word & 255;
+            const bool recording = badge && (low == 1 || low == 8) &&
+                (prop_word >> 8) > 0 && status == 1 && hz > 0;
+            if (phase == Phase::Game2) {
+                // Keep drawing and emitting valid observations throughout.
+                // Check the first affected swap even before Python can request 0 Hz.
+                if (stage >= Console::Opening && stage <= Console::Missing) {
+                    const unsigned expected = stage <= Console::Closing ? 8 : 9;
+                    if (status != expected || property(hwnd, L"IV_SMOKE_SUBMITTED") != 0) {
+                        exit_code = 20 + static_cast<int>(stage);
+                        break;
+                    }
+                }
+                switch (stage) {
+                case Console::Before:
+                    if (recording && game_frame >= 0xc020) {
+                        game_frame = 0xd000;
+                        game.console = 1;
+                        stage = Console::Opening;
+                    }
+                    break;
+                case Console::Opening:
+                    game.console = 2;
+                    stage = Console::Open;
+                    break;
+                case Console::Open:
+                    if (badge && low == 14 && hz == 0) {
+                        game.console = 3;
+                        stage = Console::Transition;
+                    }
+                    break;
+                case Console::Transition:
+                    game.console = 4;
+                    stage = Console::Closing;
+                    break;
+                case Console::Closing:
+                    game.console = 5; // Unexpected enum must not resume capture.
+                    stage = Console::Invalid;
+                    break;
+                case Console::Invalid:
+                    if (badge && low == 15 && hz == 0) {
+                        game_slot = nullptr;
+                        stage = Console::Missing;
+                    }
+                    break;
+                case Console::Missing:
+                    game.console = 0;
+                    game_slot = &game;
+                    game_frame = 0xe000;
+                    stage = Console::After;
+                    break;
+                case Console::After:
+                    if (recording) stage = Console::Done;
+                    break;
+                case Console::Done: break;
+                }
+            }
             if (wide && step != Resize::Recovered) {
                 const bool target = client_width == target_width && client_height == target_height;
-                const auto status = property(hwnd, L"IV_SMOKE_STATUS");
-                const auto hz = property(hwnd, L"IV_SMOKE_HZ");
-                const unsigned low = prop_word & 255;
-                const bool recording = badge && (low == 1 || low == 8) &&
-                    (prop_word >> 8) > 0 && status == 1 && hz > 0;
                 if (step == Resize::Startup) {
                     if (target) step = Resize::Recording;
                     else if (client_width != kClientWidth || client_height != kClientHeight) {
@@ -571,6 +636,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR args, int) {
         }
         if (wide && !exit_code && step != Resize::Recovered)
             exit_code = 10 + static_cast<int>(step);
+        if (!exit_code && stage != Console::Done)
+            exit_code = 30 + static_cast<int>(stage);
         if (hidden && !observed_recording && !exit_code) exit_code = 4;
         if (hidden && !observed_disabled && !exit_code) exit_code = 5;
         if (hidden && hidden_stole_focus && !exit_code) exit_code = 15;

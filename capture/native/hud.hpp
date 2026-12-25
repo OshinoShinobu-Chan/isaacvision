@@ -4,7 +4,7 @@
 // game pixels. Even a retained or partially redrawn back buffer stays clean.
 namespace ivhud {
 enum : unsigned { waiting, recording, review, paused, stalled, storage, error, stopped, slow,
-                  mod_disabled, mods_off, mod_silent, mod_missing, aspect };
+                  mod_disabled, mods_off, mod_silent, mod_missing, aspect, console, console_error };
 
 struct Badge {
     HWND panel = nullptr;
@@ -36,6 +36,8 @@ struct Badge {
             break;
         case review: label = L"暂停 · 请在助手确认"; color = orange; break;
         case paused: label = L"采集暂停"; color = orange; break;
+        case console: label = L"采集暂停 · 控制台已打开"; color = orange; break;
+        case console_error: label = L"采集暂停 · 无法确认控制台状态"; break;
         case stalled: label = L"未收到有效帧"; break;
         case storage: label = L"采集空间不足"; break;
         case stopped: label = L"采集已停止"; break;
@@ -103,7 +105,10 @@ struct Badge {
             return;
         }
         const DWORD now = GetTickCount();
-        if (now - last < 100) return;
+        // Do not let the rate-label throttle hide a short console interruption.
+        const bool console_changed = word != previous &&
+            (word == console || word == console_error || previous == console || previous == console_error);
+        if (!console_changed && now - last < 100) return;
         last = now;
         RECT client{};
         POINT point{};

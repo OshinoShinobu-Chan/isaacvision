@@ -243,6 +243,48 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 unpack_frame(bad, 0, 10)
 
+    @patch("isaacvision.capture.worker.Tray")
+    def test_console_pause_drops_queued_packet_and_resumes_in_same_run(self, tray):
+        self.begin()
+        bridge = Mock()
+        online = dict(status=1, width=16, height=9, foreground=True, log_end=self.rec.observer.cursor)
+        before, blocked, after = [unpack_frame(slot(i, *self.log_line(frame(i))), 0, 10_000_000)
+                                  for i in (3, 4, 5)]
+        opened = dict(online, status=8, log_end=blocked[0]["log_end"])
+        resumed = dict(online, log_end=opened["log_end"])
+        bridge.alive.side_effect = [True] * 6 + [False]
+        bridge.stats.side_effect = [online, online, opened, opened, resumed, resumed]
+        bridge.take.side_effect = [None, before, blocked, None, None, after, None]
+        with patch("isaacvision.capture.worker.time.monotonic", return_value=100):
+            run_worker(bridge, self.rec)
+        self.assertEqual([c.args[0] for c in bridge.request.call_args_list], [30, 0, 30])
+        self.assertEqual([c.args[0] for c in bridge.display.call_args_list][2:4], [14, 14])
+        message = tray.return_value.update.call_args_list[1].args[0]
+        self.assertIn("控制台", message)
+        self.assertIn("暂停", message)
+        self.assertEqual([m["frame_id"] for m, _, _ in read_block(next(self.root.rglob("*.ivc")))], [3, 5])
+
+    @patch("isaacvision.capture.worker.Tray")
+    def test_unreadable_console_and_manual_pause_survive_close(self, tray):
+        self.begin()
+        bridge = Mock()
+        online = dict(status=1, width=16, height=9, foreground=True, log_end=self.rec.observer.cursor)
+        bridge.stats.side_effect = [dict(online, status=9), dict(online, status=8), online]
+        bridge.take.return_value = None
+
+        def iterations():
+            yield True
+            yield True
+            tray.call_args.args[1](True)
+            yield True
+            yield False
+
+        bridge.alive.side_effect = iterations()
+        run_worker(bridge, self.rec)
+        self.assertEqual([c.args[0] for c in bridge.display.call_args_list][:3], [15, 14, hud.PAUSE])
+        self.assertTrue(all(c.args == (0,) for c in bridge.request.call_args_list))
+        self.assertFalse(list(self.root.rglob("*.ivc")))
+
     def test_badge_counts_only_accepted_frames_and_forgets_pauses_and_runs(self):
         meter = hud.Meter()
         native = dict(status=1, foreground=True)
@@ -275,6 +317,25 @@ class PipelineTests(unittest.TestCase):
         native.update(overlay_pending=[])
         self.rec.reason = "本局达到容量上限"
         self.assertEqual(sample(12), hud.STORAGE)
+
+    @patch("isaacvision.capture.worker.Tray")
+    def test_console_close_does_not_authorize_an_overlay_or_resume_wrong_aspect(self, tray):
+        self.begin()
+        bridge = Mock()
+        native = dict(width=16, height=9, foreground=True, log_end=self.rec.observer.cursor)
+        bridge.alive.side_effect = [True, True, True, False]
+        bridge.stats.side_effect = [
+            dict(native, status=8),
+            dict(native, status=7, width=16, height=10),
+            dict(native, status=2, overlay_seen=1, overlay_approved=0, overlay_pending=["Steam"]),
+        ]
+        bridge.take.return_value = None
+        with patch.object(consent, "show_assistant"):
+            run_worker(bridge, self.rec)
+        self.assertEqual([c.args[0] for c in bridge.display.call_args_list][:3],
+                         [hud.CONSOLE, hud.ASPECT, hud.REVIEW])
+        bridge.approve_overlays.assert_not_called()
+        self.assertTrue(all(c.args == (0,) for c in bridge.request.call_args_list))
 
     @patch("isaacvision.capture.worker.Tray")
     def test_click_racing_a_new_module_does_not_authorize_changed_set(self, tray):
@@ -673,29 +734,29 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(verify(data)["frames"], 1)
 
     @unittest.skipUnless(os.name == "nt" and sys.maxsize > 2**32, "Windows x64 IPC")
-    def test_legacy_mapping_is_not_used_for_window_adjustment(self):
-        name = rf"Local\IsaacVision.Test.v2.{os.getpid()}"
+    def test_legacy_mapping_without_console_detection_is_rejected(self):
+        name = rf"Local\IsaacVision.Test.v3.{os.getpid()}"
         with mmap.mmap(-1, HEADER, tagname=name) as legacy:
-            struct.pack_into("<8sII", legacy, 0, b"IVCAP02\0", COUNT, STRIDE)
+            struct.pack_into("<8sII", legacy, 0, b"IVCAP03\0", COUNT, STRIDE)
             with self.assertRaisesRegex(RuntimeError, "更新采集插件"):
                 Bridge(os.getpid(), Path(sys._base_executable))
             self.assertEqual(legacy[20], 0)
 
     @unittest.skipUnless(os.name == "nt" and sys.maxsize > 2**32, "Windows x64 IPC")
     def test_live_windows_mapping_orders_by_published_sequence(self):
-        name = rf"Local\IsaacVision.Test.v3.{os.getpid()}"
+        name = rf"Local\IsaacVision.Test.v4.{os.getpid()}"
         k = ctypes.WinDLL("kernel32", use_last_error=True)
         k.CreateEventW.argtypes = (ctypes.c_void_p, wt.BOOL, wt.BOOL, wt.LPCWSTR)
         k.CreateEventW.restype = wt.HANDLE
         k.CloseHandle.argtypes = (wt.HANDLE,)
-        event = k.CreateEventW(None, False, True, rf"Local\IsaacVision.Ready.v3.{os.getpid()}")
+        event = k.CreateEventW(None, False, True, rf"Local\IsaacVision.Ready.v4.{os.getpid()}")
         self.assertTrue(event)
         self.addCleanup(k.CloseHandle, event)
         with mmap.mmap(-1, SIZE, tagname=name) as buf:
             with self.assertRaises(ValueError):
                 Bridge(os.getpid(), Path(sys._base_executable))
             self.assertEqual(buf[20], 0)
-            struct.pack_into("<8sII", buf, 0, b"IVCAP03\0", COUNT, STRIDE)
+            struct.pack_into("<8sII", buf, 0, b"IVCAP04\0", COUNT, STRIDE)
             struct.pack_into("<I", buf, 108, 0xFFFFFF12)
             struct.pack_into("<IIIQQqIII", buf, 28, 5, 1, 1, 12, 10_000_000, 174, 100, 101, 2)
             struct.pack_into("<Q", buf, 80, 10)

@@ -3,13 +3,14 @@
 from collections import deque
 from pathlib import Path
 
-from .bridge import WRONG_ASPECT
+from .bridge import CONSOLE_OPEN, CONSOLE_UNAVAILABLE, WRONG_ASPECT
 from .recorder import Recorder
 
 # Low byte: state. Next byte: recent accepted frames per second, 0 if starting.
 WAIT, RECORD, REVIEW, PAUSE, STALLED, STORAGE, ERROR, STOP, SLOW = range(9)
 MOD_DISABLED, MODS_OFF, MOD_SILENT, MOD_MISSING = range(9, 13)
 ASPECT = 13
+CONSOLE, CONSOLE_ERROR = 14, 15
 MOD_WARNINGS = {
     MOD_DISABLED: "观察 Mod 已禁用。请在游戏的 Mods 菜单启用 IsaacVision Observer，再进入单人局。",
     MODS_OFF: "游戏的 Mods 总开关已关闭。请开启 Mods 并启用 IsaacVision Observer。",
@@ -52,10 +53,10 @@ class ModMonitor:
             return MOD_MISSING
         return 0
 
-    def check(self, recorder: Recorder, now: float) -> int:
+    def check(self, recorder: Recorder, now: float, *, console_paused: bool = False) -> int:
         # Real valid frame observations take precedence over options.ini,
         # which may not yet reflect a change made in the game's menu.
-        if recorder.rate() or recorder.reason:
+        if console_paused or recorder.rate() or recorder.reason:
             self._since = None
             return 0
         if now >= self._next:
@@ -88,6 +89,10 @@ class Meter:
     def update(self, recorder: Recorder, native: dict, paused: bool, now: float, accepted: bool) -> int:
         if native.get("overlay_pending") or (native["status"] == 2 and not native.get("overlay_approved")):
             state = REVIEW
+        elif native["status"] == CONSOLE_OPEN:
+            state = CONSOLE
+        elif native["status"] == CONSOLE_UNAVAILABLE:
+            state = CONSOLE_ERROR
         elif native["status"] in (0, 2):
             state = WAIT
         elif recorder.reason:

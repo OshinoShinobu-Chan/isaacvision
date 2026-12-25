@@ -13,6 +13,7 @@
 #include <reshade.hpp>
 #include "trace.hpp"
 #include "hud.hpp"
+#include "console.hpp"
 
 namespace {
 using namespace reshade;
@@ -49,7 +50,8 @@ static_assert(sizeof(Frame) == 64 && offsetof(Header, log_end) == 56 &&
               offsetof(Header, last_ready) == 80 && offsetof(Header, dimensions) == 88 &&
               offsetof(Header, overlay_seen) == 96 && offsetof(Header, overlay_approved) == 100 &&
               offsetof(Header, display) == 104 && offsetof(Header, game_hwnd) == 108);
-enum : LONG { waiting, online, overlay, no_log, unsupported, too_large, read_error, wrong_aspect };
+enum : LONG { waiting, online, overlay, no_log, unsupported, too_large, read_error, wrong_aspect,
+              console_open, console_unavailable };
 
 // Match aspect.matches_aspect, including the calibrated 854 x 480 window.
 constexpr bool matches_aspect(unsigned w, unsigned h) {
@@ -138,8 +140,8 @@ void connect() {
     if (!leaf_is(exe, L"IsaacVision.exe")) return;
 #endif
     const auto pid = std::to_wstring(GetCurrentProcessId());
-    const auto map_name = L"Local\\IsaacVision.Test.v3." + pid;
-    const auto ready_name = L"Local\\IsaacVision.Ready.v3." + pid;
+    const auto map_name = L"Local\\IsaacVision.Test.v4." + pid;
+    const auto ready_name = L"Local\\IsaacVision.Ready.v4." + pid;
     mapping.reset(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, total,
                                      map_name.c_str()));
     if (!mapping || GetLastError() == ERROR_ALREADY_EXISTS) { disconnect(); return; }
@@ -147,7 +149,7 @@ void connect() {
     if (!published || GetLastError() == ERROR_ALREADY_EXISTS) { disconnect(); return; }
     shared.reset(static_cast<Header *>(MapViewOfFile(mapping.get(), FILE_MAP_ALL_ACCESS, 0, 0, total)));
     if (!shared) { disconnect(); return; }
-    memcpy(shared->magic, "IVCAP03", 8);
+    memcpy(shared->magic, "IVCAP04", 8);
     shared->count = slots;
     shared->slot_bytes = stride;
     LARGE_INTEGER frequency;
@@ -436,16 +438,25 @@ void present(api::command_queue *, api::swapchain *chain, const api::rect *,
     else if (end < 0) status = no_log;
     else if (w < 2 || h < 2) status = too_large;
     else if (seen & ~shared->overlay_approved) status = overlay;
-    else if (!matches_aspect(w, h)) status = wrong_aspect;
-    else if (w > 8192 || h > 8192 || static_cast<uint64_t>(w) * h > pixels_max / 4)
-        status = too_large;
-    // During WM_SIZE the client rectangle may change before the drawable.
-    // Recheck the back buffer before arming a new interval. A viewport may
-    // describe an intermediate render target and is not a substitute here.
-    else if (resized || !next_due) {
-        const auto back = chain->get_current_back_buffer();
-        const auto desc = chain->get_device()->get_resource_desc(back);
-        if (desc.texture.width != w || desc.texture.height != h) status = waiting;
+    else if (!shared->heartbeat) status = waiting;
+    else {
+        // Check on every present, even at zero requested Hz, so closing
+        // the console can resume the worker without a key or Mod callback.
+        const auto console = ivconsole::inspect(hwnd);
+        if (console == ivconsole::State::visible) status = console_open;
+        else if (console == ivconsole::State::unavailable) status = console_unavailable;
+    }
+    if (status == online) {
+        if (!matches_aspect(w, h)) status = wrong_aspect;
+        else if (w > 8192 || h > 8192 || static_cast<uint64_t>(w) * h > pixels_max / 4)
+            status = too_large;
+        // During WM_SIZE the client rectangle may change before the drawable.
+        // Check the back buffer before arming a new interval.
+        else if (resized || !next_due) {
+            const auto back = chain->get_current_back_buffer();
+            const auto desc = chain->get_device()->get_resource_desc(back);
+            if (desc.texture.width != w || desc.texture.height != h) status = waiting;
+        }
     }
     shared->status = status;
     if (resized || !active() || !focus || status != online || before < 0 || end < before) {
@@ -478,6 +489,8 @@ unsigned display_state() {
     const DWORD heartbeat = shared->heartbeat;
     if (!heartbeat) return GetTickCount() - connected_at < 5000 ? ivhud::waiting : ivhud::error;
     if (GetTickCount() - heartbeat >= 3000) return ivhud::error;
+    if (shared->status == console_open) return ivhud::console;
+    if (shared->status == console_unavailable) return ivhud::console_error;
     if (shared->status >= no_log && shared->status != wrong_aspect) return ivhud::error;
     // A disabled observer needs action in the Mods menu even if the
     // assistant is also waiting for consent. Neither warning opens the gate.
@@ -492,6 +505,7 @@ void finish_present(api::command_queue *, api::swapchain *chain) {
     badge.update(window, in_foreground(window), display_state());
     if (!shared || context != wglGetCurrentContext()) return;
 #ifdef IV_SMOKE
+    SetPropW(window, L"IV_SMOKE_SUBMITTED", reinterpret_cast<HANDLE>(current >= 0 ? 2 : 1));
     SetPropW(window, L"IV_SMOKE_STATUS", reinterpret_cast<HANDLE>(shared->status + 1));
     SetPropW(window, L"IV_SMOKE_HZ", reinterpret_cast<HANDLE>(shared->hz + 1));
 #endif

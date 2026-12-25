@@ -25,9 +25,11 @@ INSTALLER_SHA256 = "BBC176D567B1C4F68B91F1362FB24F3F607104A494F431D99427C2D81955
 RESHADE_OPENGL_SHA256 = "7010EA5137DC50973E03D355D201D02562A3CE07B9B09FA2A495203EB4F426A8"
 ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "IsaacVision/TestCapture"
 STEAM_URI = "steam://rungameid/250900"
-# Released add-ons before V10 lack the 16:9 ratio check and must be updated.
+# Earlier add-ons cannot gate readback while the debug console is visible.
 COMPATIBLE_ADDONS: set[str] = set()
+_V10_ADDON = "D70C11F096FE0434A53B5779DB0EB57D066644F9051C2772853AA02E5F6446F7"
 PREVIOUS_ADDONS = {
+    _V10_ADDON,
     "F2E04CB15539BE081F88DA9D37F1B3BED9DAC24A7E77C3FEC4B80D6F622F4865",
     "0E1239BAE2B864378C43A796452C8DD5F8ECFC5009262E6117801862A48DCE49",
     "79F48E0D13CC0403EF6AEDD2E1A28D97673F22CF8350F374CF2B2D07EB0E739F",
@@ -48,7 +50,8 @@ _COMPONENTS = {_ADDON: _ADDON, **{_MOD / name: Path(_MOD.name) / name for name i
 
 def check_addon(bundle: Path, digest: str) -> None:
     if digest in PREVIOUS_ADDONS:
-        raise RuntimeError("旧版采集插件缺少 16:9 比例检测。请退出游戏，在原目录运行助手，点击「更新采集插件」。")
+        missing = "控制台检测" if digest == _V10_ADDON else "控制台检测和 16:9 比例检测"
+        raise RuntimeError(f"旧版采集插件缺少{missing}。请退出游戏，在原目录运行助手，点击「更新采集插件」。")
     if digest not in COMPATIBLE_ADDONS and digest != sha256(bundle / "payload" / _ADDON):
         raise ValueError("游戏中的 IsaacVision.addon32 与采集包不一致，未更改该文件。")
 
