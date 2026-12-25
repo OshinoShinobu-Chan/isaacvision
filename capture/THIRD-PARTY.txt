@@ -1,0 +1,36 @@
+IsaacVision Capture | Windows x64 | Personal test build
+
+The application includes the following third-party software. Copyrights
+and licenses belong to the respective authors. See the adjacent files
+and subdirectories for license texts and attribution.
+
+  Python 3.13, Tcl/Tk 8.6: Python.txt, Tcl-8.6.txt, tk8.6.txt
+  NumPy and OpenBLAS: numpy/
+  Python Zstandard bindings: zstandard/
+  Python xxHash bindings: xxhash/
+  PyInstaller bootloader and exception: pyinstaller/
+  PyAV 19.1.0: av/
+  ReShade SDK: ../payload/ReShade-LICENSE.md
+
+This software uses libraries from the FFmpeg project under the LGPLv3 or
+later, as reported by the shared libraries in the Windows PyAV wheel.
+The unmodified shared libraries are loaded dynamically from _internal/av.libs.
+The PyAV bindings and the multimedia libraries have separate licenses.
+The wheel also supplies third-party codec libraries, including x264 and
+x265. See COPYING.LGPLv3, COPYING.LGPLv2.1, COPYING.GPLv2 and COPYING.GPLv3.
+The capture assistant uses hevc_nvenc for video encoding on supported
+NVIDIA devices. No NVIDIA driver is bundled.
+
+  https://pypi.org/project/av/19.1.0/
+  https://github.com/PyAV-Org/PyAV
+  https://ffmpeg.org/legal.html
+  https://ffmpeg.org/download.html
+  https://www.videolan.org/developers/x264.html
+  https://www.videolan.org/developers/x265.html
+
+ReShade itself must be obtained separately from https://reshade.me/.
+This archive contains an IsaacVision add-on and a configuration template.
+It contains no ReShade setup executable, runtime DLL or shader pack.
+
+For private testing on your own devices. Check the redistribution and
+source availability requirements for all components before public release.

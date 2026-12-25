@@ -1,0 +1,7 @@
+# Build/test with 64-bit CPython 3.13 on Windows.
+numpy==2.5.5
+zstandard==0.26.0
+xxhash==4.1.0
+av==19.1.0
+pyinstaller==6.22.3
+# Optional test-only dependency for tests/test_capture_lua.py: lupa==2.9
