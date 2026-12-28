@@ -9,7 +9,7 @@
 **历史交接包**：NAS `/mnt/nas/isaacvision-controlled/` 保持以下版本。当前工作区的布局与 v46 配方未打入这些包。
 
 - `iv-plans-v45-candidates.tar.zst`：17 份候选配方，85 个文件，压缩后 118,067,237 字节。SHA-256：`42a8453fbee81d05d74cc438bfb586fd04c2fb9dd5b531541dfe0f6cc35ce916`。
-- `iv-tools-v79.zip`：源码补丁、校验清单、还原说明和当时的 Windows 任务书。游戏、解包资源、Wine 和录像均不随包分发。此包早于 [HUD 动态裁剪](../hud/layout.md)，复现 v79 时使用包内说明；跨尺寸处理见[当前 Windows 任务书](windows_agent_prompt.md)。
+- `iv-tools-v79.zip`：源码补丁、校验清单、还原说明和当时的 Windows 任务书。游戏、解包资源、Wine 和录像均不随包分发。此包早于 [HUD 动态裁剪](../hud/layout.md)，复现 v79 时使用包内说明。
 
 v45 的两轮从零重编均使用主种子 `1234567`、每组上限 `4`，分别重扫门和炸弹窗口。85 个文件及压缩包逐字节一致。试采保留原有 1,800 个场景的种子、模板和分区，撤下重复的 200 个炸弹加射弹专项位置，换成 [20 个显著视觉变化位置](controlled_capture.md#显著视觉变化)。取消统一动态下限和优先入选奖励，房门过渡只作审计。下表适用于 v45、v46。
 
