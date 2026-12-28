@@ -1,6 +1,6 @@
 # 自动标注与可训练数据设计（输出协议 2.0）
 
-> 状态：**仅设计，未实现采集/训练**。本文定义协议 2.0（[schema](../../schema/model_output.schema.json)）数据集的自动标注算法、任务组、拒收边界与规则 ID；逐叶来源/覆盖矩阵见 [label_sources.json](label_sources.json)，静态校验见 [test_label_sources.py](../../tests/test_label_sources.py)（均已建立）。采集与训练尚未实现，未通过认证前不得发布数据或开放训练；协议字段与必选条件以机器 schema 及 8 份分类文档为准，本文不另造结构或必选约束。
+> 状态：**协议与标注规则设计；训练侧房型监督拆分已落地，尚无已认证采集/训练数据**。本文定义协议 2.0（[schema](../../schema/model_output.schema.json)）数据集的自动标注算法、任务组、拒收边界与规则 ID；逐叶来源/覆盖矩阵见 [label_sources.json](label_sources.json)，静态校验见 [test_label_sources.py](../../tests/test_label_sources.py)（均已建立）。采集与训练认证尚未完成，未通过认证前不得发布数据或开放训练；协议字段与必选条件以机器 schema 及 8 份分类文档为准，本文不另造结构或必选约束。
 
 ## 1. 目标、发布口径与基本术语
 
@@ -73,7 +73,7 @@
 | `AL-ROOM-01` | 房间形状与可见地板：按当前单帧完整地板与视口交集求 `shape/floor_box/floor_outline`，不挖孔/不跨视口补全；不得由全局 RoomShape 编号猜单帧形状（`AL-RPL-03` 例外）。 |
 | `AL-ROOM-02` | 房门：仅已显现门按可见外观/位置输出，`slot` 仅可判时填，不得由全局门表/编号猜；隐藏门、炸开墙洞、`IsBusted` 不作 blocked、过渡 null 按 schema/第 6 类。 |
 | `AL-ROOM-03` | 房间入口：类型/形状/框与中心、`state` 可见四态、楼梯/梯子组合约束按 schema；不推断可用/目的地。 |
-| `AL-ROOM-04` | 房间类型：允许 `1..29` 视觉分类（不含 0）、不默认 1；25/26 仅已证强制加载定向测试范围，常规生成未证前不进自然训练。 |
+| `AL-ROOM-04` | 房间类型：允许 `1..29` 视觉分类（不含 0）、不默认 1；25/26 仅已证强制加载定向测试范围，强制定向且不得进入训练（含完整 E 房型监督）。 |
 | `AL-ROOM-05` | 功能性装饰与水流：地毯/骰子地面与点数按 schema；水流仅 `none` + `up/down/left/right` + `null`（四向，无斜向）；已实测左向，其余方向未认证时**不得记 `UNK`/`null`**，须阻断该方向标注或拒收；仅认证后语义不可辨才可按 schema `null`。 |
 | `AL-OBJ-01` | 障碍物/机关/道具按 schema 类型与允许状态域互斥枚举；销毁移除、过渡/不适用 null、禁止内部变体直填类型。 |
 | `AL-OBJ-02` | 拾取物/宝箱按 schema 类型/子类型/卡牌/药丸/饰品规则，身份按可见外观；巨魔炸弹只按可见渲染形态；Mimic/幽灵/开合规则按第 7 类。 |
@@ -82,7 +82,7 @@
 | `AL-OBJ-05` | 家具/摆件按 schema 类型、排除 960.0 通用占位、床/矿车不输出内部状态、不跨类重复。 |
 | `AL-FX-01` | 投射物：可见外观 `kind`/`variant`、不可辨保留实例并按 schema `null`；变体 10 按 schema/第 8 类排除，强制创建组不得作可见正例。 |
 | `AL-FX-02` | 光束/近战：种类/变体、仅视觉专属 `subtype`、可见段/端点裁剪、环无长轴 null。 |
-| `AL-FX-03` | 炸弹/范围/环境：炸弹枚举与新 `flashing` 单帧加色高亮（`004.000` Pulse 等加色亮帧 `true`、常规非亮 `false`、无此视觉态如 `004.019`/`004.020` 或不明 `null`）、实际功能效果枚举合并、气云边界与排除项；仅认证规则下同帧语义歧义记 `UNK=null`，规则缺失或无法证明实例全量 `FAIL`。 |
+| `AL-FX-03` | 炸弹/范围/环境：炸弹枚举与新 `flashing` 单帧加色高亮（`004.000` Pulse 等加色亮帧 `true`、常规非亮 `false`、无此视觉态如 `004.019`/`004.020` 或不明 `null`）；`box` 取最终可见本体紧框，含本体贴图中的引信，排除独立绘制的火花、粒子、背景光晕与常驻阴影；火花不单标、不补全被遮挡本体、不得据火花推断 `flashing`；专家须按实际输入与完整候选证明 `kind` 与当帧加色高亮，候选缺失拒收；不得凭隐藏 ID/计时器标注。实际功能效果枚举合并、气云边界与排除项；仅认证规则下同帧语义歧义记 `UNK=null`，规则缺失或无法证明实例全量 `FAIL`。 |
 | `AL-FX-04` | 水迹：按可见颜色/同色 8 邻域合并、消融前景、紧框、RLE 精确不变量、遮挡/孔洞不补、无来源。 |
 | `AL-FX-05` | 落点预警阴影：全来源统一 box、候选状态+画面确认、与本体/常驻阴影/实际效果及 `indicators` 分离/互斥。 |
 | `AL-IND-01` | `indicator` 粗类：仅可见瞄准/追踪 `line`/`target`/`null`（无独立前摇 `ring`）；`line` 按可见方向填两端，无方向时按 `(x,y)` 字典序较小端 `start`、较大端 `end`；非线 `start=end=null`；`box`/字段按 schema；与预警阴影、攻击环、光束、纯装饰互斥，不跨类重复；独立可辨标志与本体可共存；不推断前摇/阵营/危险/时序；`1000.30` 等仅作候选。 |
@@ -146,19 +146,33 @@
 
 `hud=null` 等整类失败只在拒收诊断中出现，不得作为已接受标签；数组 `[]` 仅在 `AL-ENU-02` 成立时输出。每个任务组都执行 `AL-LBL-01`，缺任一适用目标/叶子即整组拒收。
 
+### 3.1 训练侧房型监督拆分
+
+以下拆分仅用于训练索引与发布策略。协议 2.0、`TG-6A-ROOM`/`TG-6B-DOORS-ENTR` 完整标注不变，`audit --tasks` 仍为 25 个诊断键。受控端的 [14 个投影任务](../../isaacvision/controlled/review/projection.py)与屏幕门共 15 项规则。训练专用的 `TG-6A-GEOMETRY` 独立测量原 6A 除 `room_type_id` 外的字段与叶，与 6B 同样须通过两次独立重放和标注校验。它与 `TG-D-PROP` 均不增加诊断键或协议字段。
+
+- **完整 E**：同帧 `TG-6A-ROOM`、`TG-6B-DOORS-ENTR`、独立 `TG-6A-GEOMETRY` 与 `TG-B-WORLD` 均通过，且几何字段与叶须与 6A 一致。投影 `subject=frame`、`route=room`，输入为完整 854×480 模型帧（不裁剪），保留 `room` 全部字段与叶（含 `room_type_id`），`supervision.loss_mask={"/room/room_type_id":true}`。房型叶须为 `VALUE`/`AL-ROOM-04`。训练域为 `1..29` 排除 `23`、`25/26`，同时排除 `greed_exit` 门；`25/26` 仅限定向诊断。[房间监督检查](../../isaacvision/dataset/room_supervision.py)发现已通过任务含上述排除项时，拒绝该帧所有训练视图。
+- **辅助 E**：仅当 `TG-6A-ROOM` 命中两条已批准精确局部拒收之一（`AL-ROOM-04`：`missing tutorial room proof` 或 `tutorial strokes obscured in measured single-bomb scene`），且拒收原因经 `validate_rejections` 与同帧实测世界一致、独立 `TG-6A-GEOMETRY`、完整 6B（普通单门或对应三门构图）、B/WORLD 等既有前提全部通过并两次恢复一致时，投影 `subject=room_geometry`、`route=room`。输入仍是同一完整 854×480 原帧；省略 `room_type_id` 字段与 `/room/room_type_id` 叶，保留其余原 6A 几何/装饰/水流及 6B 门/入口，`supervision.loss_mask={"/room/room_type_id":false}`。仅 6B 通过、仅文案相同、缺独立几何/6B/B、未测构图、其他失败或未批准拒收均不生成辅助 E；历史审计中无 E 的结果不回填。
+- **loss_mask 与严格拒收**：`loss_mask` 由已检任务重建并纳入 `projection_sha256` 绑定，发布/合库/读取预检逐条核对；`iter_batches` 将其与 `labels`、`leaves` 并列返回，不进入模型 `context`。受控策略只豁免 `TASK_REJECTIONS` 中精确 `(task, rule, detail)` 三元组（两条 6A 拒收及展示台拒收），且仅受信标注器的 `TaskDeclined`、两次独立恢复完全一致才生效；普通 `ReplayError` 同文案、验证器异常、缺资源/候选及屏幕/帧/重放失败仍整帧拒绝。
+- **覆盖与复用**：[覆盖报告](../../isaacvision/dataset/coverage.py)将入选的完整 E 与合格辅助 E 合计到受控结构分区 `room_splits` 和用途 `room_purposes`。同一父帧入选 B、任一类 E 和至少一个 A/D 时计一次 `reused_frames`，完整与辅助复用分别列在 `reused_full_room_frames` 和 `reused_geometry_only_frames`。辅助 E 单列在 `manifest.counts` 的 `origin/split/room_geometry_only` 和 `room_geometry_only[origin][split]`，不计房型或房门过渡。`room_full_splits` 和受控 `room_type_frames` 仅统计入选完整 E；训练区 26 个房型各须至少一条完整 E。同帧已通过完整 6A 或存在多个 E 选择时拒绝辅助 E。
+- **房门过渡**：`door_transition` 仅作审计。须由同帧完整 B、房型与几何、门与入口证明，能排除稳定端点，并通过相应的遮挡与射弹组合校验。没有统一动态配额，不据此加权选帧。
+
 ## 4. 八类字段逐项覆盖
 
 ### 4.1 第 1 类：全局画面 `screen.playable`
 
 - **算法（`AL-SCR-01`）**：先检查外部 `screen_playable`/输入前置是否可用及版本/帧绑定，再对同帧最终画面做可复现筛选（世界/HUD 可操作且无暂停、控制台、死亡结算、加载转场、菜单/弹窗等覆盖）；外部不可用不得默认 `true`。仅外部与同帧画面按明示规则一致时给 `true/false`；未测/未认证类别或冲突记 `FAIL`，不猜。`IsPaused()`/`AreControlsEnabled()` 仅作离线筛选辅助，不是线上直读字段。非 `true` 时 2~8 类按 schema 输出 `null` 并校验短路。
 - **规则/校验**：`AL-SCR-01`、`AL-FRM-01`、`AL-RPL-01/03`、`AL-ENU-01`、`AL-LBL-01/02`；训练标签须有封存同帧画面证据，外部输入仅作可用性/前置及组合因子。
+- **受控专项**：在已测 Linux 画面中，按同帧三颗红心定位 HUD 的整体平移，核对绘制序列、后处理和最终复制，并消融玩家、事件主体、心形及三行数字，确认它们实际影响最终像素。强光可使字形外像素变白；画面通过不授予 HUD 数值、对象身份、动作或几何标签，各任务仍独立校验。见[专项画面校验](../../isaacvision/controlled/visual/impact_screen.py)。
+- **超级乞丐合成**：两种已测过场需同时核对输入、暂停状态、画面专属贴图、绘制签名、整帧 RGB 与消融掩码。通过时 `screen.playable=false`，第 2～8 类短路，插画及尚不可见的跟班不得标成房间实体。事件号、计时器或相邻帧都不能代替同帧证据。
 - **待实现/不可证明**：已测联合条件只作候选；未实测加载转场、菜单、过场不得认证为训练负例。暂停回调异步，不能直接与截图对应；外部信号与着色画面不同步时拒收。
 
 ### 4.2 第 2 类：HUD
 
+按[原生分辨率和游戏视口](hud/layout.md)确定区域锚点，再将槽位框映射到整帧 `iv480-area-v1`。配置以游戏逻辑点 `anchor` 与 `offsets` 定义，角色槽位与可见网格共用父锚点；854×480 为受控样例及模型整帧。校验原生消融范围用 `native_roi_px`，模型裁剪用 `roi_px`。血量、刻度和 Boss 条等程序任务沿用各自证据要求。受控采集的 854×480 绘制签名、模板和消融计数仅适用于该受控样例环境。
+
 | 叶子/新增字段 | 标注算法与协议语义 | 规则/拒绝点 |
 |---|---|---|
-| `health.visible/eternal_heart/gold_heart/extra_lives` | 固定布局区域逐图标/颜色/叠层匹配；`visible=false` 时 schema 其余字段全 `null`；`extra_lives` 按既有白名单直读；线上未提供按 schema `null`，离线适用且可见数字按 `AL-HUD-08` 同帧字形核验（有值须一致、无值须唯一模板补全，否则拒收） | `AL-HUD-01/07/08`、`AL-PRG-01`；隐藏态误输出/数字冲突 `FAIL` |
+| `health.visible/eternal_heart/gold_heart/extra_lives` | 左上血量区域逐图标/颜色/叠层匹配；`visible=false` 时 schema 其余字段全 `null`；`extra_lives` 按既有白名单直读；线上未提供按 schema `null`，离线适用且可见数字按 `AL-HUD-08` 同帧字形核验（有值须一致、无值须唯一模板补全，否则拒收） | `AL-HUD-01/07/08`、`AL-PRG-01`；隐藏态误输出/数字冲突 `FAIL` |
 | `health.hearts` | 按显示顺序逐槽 `type×fill` 模板/叠层匹配；单条主血条最多 24 槽，双条时主条最多 6 槽；合法组合按 schema/第 2 类，不以内部半心值或上限接口当图标数 | `AL-HUD-01/07`；槽数/组合违反 schema 等校验失败即 `FAIL` |
 | `health.secondary` | 单血条固定 `null`；双身体时为 `{hearts, eternal_heart, gold_heart}`（**无 `visible`**），主/副各最多 6 槽，暗显仍逐槽记录不视为空；双条切换有报告实测但标注规则待认证 | `AL-HUD-01`、`AL-EQ-01`；结构/条件以 schema 为准，结构或归属不可证/冲突 `FAIL` |
 | `active_items.slot/selected/item_id` | 仅可见已占用主/副槽逐条，至多 2 项且同槽不重复；`selected` 由已识别 `slot` 推导（`primary→true`、`secondary→false`，未知 `null`）；空槽不输出、无槽 `[]`；`item_id` 按图标/字典识别，不可辨 `null` | `AL-HUD-02`、`AL-PRG-01`、`AL-TPL-01`；不得按拥有清单补槽 |
@@ -171,7 +185,8 @@
 | `passive_items.slots` | 仅 `player_character_id=21` 分支；**只按同帧可见网格选择** 2×4→8 槽或 2×6→12 槽，不按隐藏 Birthright/拥有清单/内部槽位；按显示顺序全量输出，逐槽图标/灰点/白括号外观，空槽保留 `present=false` | `AL-HUD-05`、`AL-PRG-01`、`AL-TPL-01`；仅认证规则下同帧 8/12 布局语义歧义才 `null`（`UNK`），规则缺失或无法证明实例/槽位全量 `FAIL`，漏槽/冲突 `FAIL` |
 | `boss_health_bar`（含 `wave_current/wave_total`） | 字段条件按 schema：`visible=false` 时其余全 `null`；`style`/`position`/`fill` 按可见外观（外部 `boss_hp_on_bottom` 仅输入）；`stone` 时 `fill=null`，`wave_current/wave_total` **仅由同帧石条数字字形**确定性读取，无程序候选/直读；其它样式波次强制 `null` | `AL-HUD-06/08`、`AL-TPL-01`、`AL-CON-01`；未认证模板/模板故障/同步/资源解析缺失或条件违背**整任务样本拒收（`FAIL`）**；认证模板充分证明遮挡/不可辨时仅该数字字段 `null`（`UNK`），可确定数字保留（如 `?/6` 保留 `wave_total=6`、`wave_current=null`），不得把整对值置空或把失败降级为 `UNK`；无可见条 `visible=false` |
 
-- **自动校验**：HUD 固定区域完整布局枚举、槽位数量/顺序/互斥、模板/图标匹配、`AL-HUD-08` 直读数字隔离、`visible=false` 与条件约束按 schema、`VALUE/NA/UNK/FAIL` 不互换。
+- **当前实现范围**：Linux 受控资源任务仅支持角色 0、18、21、25、36 的部分实测构图。未支持的角色或布局拒收该任务。表中不适用分支的 `null` 要求仅在已验证完整显示布局后使用。
+- **自动校验**：按封存父帧尺寸重建 HUD 区域和槽位，核对原生框与模型框、槽位数量/顺序/互斥、模板/图标匹配、`AL-HUD-08` 直读数字隔离、`visible=false` 与条件约束按 schema、`VALUE/NA/UNK/FAIL` 不互换。
 - **待实现**：所有 HUD 规则及视觉字典认证；`extra_hud` 全部状态与 `icon_index`、未测充能类型、四格口袋步行流程、Tainted Isaac 12 槽/切槽、24 心正常游玩、双血条切换（有实测待认证）、Boss 条样式与石刻数字字形。
 - **不可证明**：半透明叠层下不可辨图标、被遮挡槽位、同图同标下不同隐藏 ID 的可见区分；没有画面证据时不能把隐藏状态当标签。
 
@@ -216,12 +231,12 @@
 | `shape/floor_box/floor_outline` | 以当前单帧完整地板与视口交集轮廓为准（`AL-RPL-03` 例外）；L 形/大房滚动只取当前视口可见部分，不强制固定顶点数、不补视口外；**不得用全局 `RoomShape`/房间编号猜单帧 `shape`**；`floor_outline` 顺序/点数按 schema，地板实体不造成孔洞 | `AL-ROOM-01`、`AL-RPL-02/03`；跨视口/跨帧补全或轮廓不可复现 `FAIL` |
 | `doors[]` | 仅输出已显现门，`type`/`state`/`box`/`slot` 按可见外观与 schema；`slot` 仅在当前画面可判同侧槽位时填写，无法判断按 schema `null`，**不得由全局门表/编号猜门槽位或隐藏门**；`state` 过渡不可判 `null`；已炸开墙洞按 `secret`，`IsBusted` 不等同 `blocked`；单帧不输出 `*_change` | `AL-ROOM-02`、`AL-RPL-04`；隐藏门/状态冲突 `FAIL` |
 | `entrances[]`（含 `state`） | `type`/`shape`/`box`/`center`/`state` 全按 schema/第 6 类；`state` 仅按可见外观 `idle/active/inactive/transition/null`，不暗示可用/目的地；`downstairs` 不配 `ladder`，`crawlspace` 只配 `ladder/null`；入口不归 7.1 | `AL-ROOM-03`、`AL-RPL-04`；外形/状态不可辨 `null`，漏入口/关系违背 schema `FAIL` |
-| `room_type_id` | 视觉房间特征匹配 `1..29`（不含 0），未知 `null` 不默认 1；`25/26` 仅已证强制加载定向测试范围，常规生成未认证前不进入自然训练；不输出楼层主题 | `AL-ROOM-04`、`AL-TPL-01`；伪造 25/26 自然样本、越界 `FAIL` |
+| `room_type_id` | 视觉房间特征匹配 `1..29`（不含 0），未知 `null` 不默认 1；`25/26` 仅已证强制加载定向测试范围，强制定向且不得进入训练（完整 E 对其房型监督拒收）；不输出楼层主题 | `AL-ROOM-04`、`AL-TPL-01`；伪造 25/26 自然样本、越界 `FAIL`，训练纳入 25/26 拒绝 |
 | `functional_decorations[]` | 仅输出影响机制的固定装饰/地面标记，`kind`/`box`/`dice_pips` 按 schema（点数仅骰子地面可填，无法识别 `null`）；房间上下文由 `room_type_id` 表达，纯装饰不输出 | `AL-ROOM-05`；纹理/点数不可辨 `null`（`UNK`） |
 | `water_current_direction` | 仅 `none`/`up`/`down`/`left`/`right`/`null`（**四向，无斜向值**）；按可见流向/格栅判定，不把普通水面、倒影、雨滴、涟漪当定向水流，不拆多股；左向已实测，其余方向未认证时**不得记 `UNK`/`null`**，须阻断/拒收；只有认证后视觉不可辨才可按 schema `null` | `AL-ROOM-05`、`AL-RPL-04`；未认证方向不产出标签，不得猜方向或输出斜向 |
 
 - **自动校验**：地板/轮廓几何与 schema、门可见枚举与状态、入口/门互斥与 schema 约束、房间类型范围、装饰/水流域、同模型输入同标。
-- **待实现**：视口裁剪轮廓算法、隐藏门显现瞬间、门口过渡态、入口 `state` 外观规则、25/26 定向样本与常规生成认证、四向水流逐向认证。
+- **待实现**：视口裁剪轮廓算法、隐藏门显现瞬间、门口过渡态、入口 `state` 外观规则、25/26 定向样本核验（不进入训练）、常规生成认证、四向水流逐向认证。
 - **不可证明**：屏幕外房间形状/隐藏门/不可见入口、不可见房间目的地/主题、无可见水流线索的推动方向。
 
 ### 4.7 第 7 类：场景物件与可交互对象
@@ -244,7 +259,7 @@
 |---|---|---|
 | `projectiles[]` | 逐可见实例按可见外观识别 `kind`/`variant`，形态不可辨时两者按 schema `null` 仍保留实例/`box`；不判来源/阵营/伤害/穿透；瞬时水花/poof/火花/拖尾不输出；固定门/入口/魔法阵按类归 6 | `AL-FX-01`、`AL-RPL-03/04`；`projectile.variant=10`  schema 已排除且强制创建组不作可见正例，不得用缺贴图推断机制 |
 | `beams_and_melee[]` | `kind`/`variant` 按可见外观；`subtype` 仅 schema 允许的视觉可辨专属 `3`，不限定某具体变体来源；Tech X 等细环无法区分时 `subtype=null`，不猜 2/3；`box` 与 `start/end` 仅取可见段，非线状/环无法定长轴时 `start/end=null`；不判来源/阵营，武器/门/尖刺/爆炸按类归位 | `AL-FX-02`、`AL-RPL-04`；可见段裁剪/归属错误 `FAIL`，子型不可辨 `null` |
-| `bombs[]`（含 `flashing`） | `kind`/`box` 按可见 EntityBomb 外观；`flashing` 仅按单帧可见加色高亮判定：`004.000` 的 Pulse 等加色亮帧为 `true`，普通/常规非亮帧为 `false`，当前资源无此视觉态如 `004.019`/`004.020` 或无法判断为 `null`；不读倒计时/爆炸时间/周期/历史；爆炸转 `area_effects`，拾取炸弹归 7.3，场景 TNT 归 7.1；巨魔炸弹只按当前可见渲染形态归类，5.40.6 空动画转 4.18 时不重复；不判伤害/半径/来源/可推动性 | `AL-FX-03`、`AL-RPL-04`；用计时器推 `flashing` 违规，条件/冲突 `FAIL` |
+| `bombs[]`（含 `flashing`） | `kind`/`box` 按可见 `EntityBomb` 外观；`box` 取最终可见本体紧框，含本体贴图中的引信，排除独立绘制的火花、粒子、背景光晕与常驻阴影，火花不单标、不补全被遮挡本体；`flashing` 仅按单帧可见加色高亮判定：`004.000` 的 Pulse 等加色亮帧为 `true`，普通/常规非亮帧为 `false`，当前资源无此视觉态如 `004.019`/`004.020` 或无法判断为 `null`；专家须按实际输入的完整候选证明 `kind` 与当帧加色高亮，候选缺失拒收，不得由火花推断 `flashing`；不读隐藏 ID/倒计时/爆炸时间/周期/历史；爆炸转 `area_effects`，拾取炸弹归 7.3，场景 TNT 归 7.1；巨魔炸弹只按当前可见渲染形态归类，5.40.6 空动画转 4.18 时不重复；不判伤害/半径/来源/可推动性 | `AL-FX-03`、`AL-RPL-04`；用计时器或隐藏 ID 推 `kind`/`flashing` 违规，候选缺失/条件/冲突 `FAIL` |
 | `area_effects[]` | 仅输出有实际功能的效果，逐可见效果输出 `kind/box/center`（非中心型 `center=null`）；同一效果多层合并一条，同位置独立效果分开；落点投影归 8.6；可见瞄准/追踪线、靶标归 8.7 `indicators`，攻击环不归 `indicators`；纯装饰/粒子/残影/闪屏/震动不输出；固定地形/门/尖刺/敌人链归对应类 | `AL-FX-03`、`AL-ENU-01`；效果/边界不可证按 schema `null`，漏实例/归属冲突 `FAIL` |
 | `creeps[]`（含水迹 RLE） | 逐可见地面水迹按可见 `kind` 分组；同 `kind` 8 邻域连通合并，不连通/异色分别输出；**几何可见像素**由 `AL-RPL-02` 对同 `kind` 实例组消融并集求得（1 LSB 仅支持几何归属，不证明颜色/语义；`kind` 由可见外观独立判定），遮挡/孔洞不外推；`box`/`mask`/RLE 不变量与背景含义按 schema/8.4.1；形状不可靠 `mask=null` 不矩形代填；不判来源/伤害/持续；静态积水/粒子/Dross 水流归别类 | `AL-FX-04`、`AL-RPL-02/03`；RLE/紧框/连通性/合并违反 schema 或归属冲突 `FAIL`，颜色不可辨 `kind=null` |
 | `environmental_effects[]` | 仅 Dross 可连锁引爆的 `explosive_gas_cloud`，整团可见范围一条、分散分开、消失不输出；排除雾/烟/蒸汽/尘/雨/闪电/倒影/水花/粒子/光照；不放入其他类别、不框来源/输出残留时间 | `AL-FX-03`；仅认证规则下同帧气云语义歧义才 `null`（`UNK`），规则缺失或无法证明实例全量/冲突 `FAIL` |
@@ -264,6 +279,6 @@
 5. **复现门**：`AL-REP-01` 双次独立重放/重标注完全一致且幂等；随机场景不能通过即拒收。
 6. **覆盖率门**：未认证任务组先由 `AL-CER-01` 阻断，不进入发布覆盖统计；已认证任务按 `AL-COV-01` 在**模型实际输入**对应的每个条件域/分支分开统计 `VALUE/NA/UNK/FAIL`；**每个可辨类别/条件域须有非空 `VALUE` 正例，不能只有 `UNK`**，仅专门歧义分支允许以经验证 `UNK` 拒答监督；`NA`/`UNK`/`FAIL` 不可互换，拒绝按规则 ID 计数且可审计，不得把拒收样本洗成负例或 `null`。
 7. **视觉字典门**：按第 2.3 节完成资源→语义字典、视觉碰撞表、候选全集完整性证据及离线复现认证；缺失条目/未认证碰撞处置阻断对应字段任务组。
-8. **认证门**：只有规则实现、矩阵、测试、资源封存、视觉字典、复现与覆盖报告均签署的任务组才可发布；未实现/待实测/未认证条目（含本文明示的待实现与不可证明限制）**阻断对应任务组发布**，不提供跳过叶子或人工修补通道。
+8. **认证门**：只有规则实现、矩阵、测试、资源封存、视觉字典、复现与覆盖报告均签署的任务组才可发布；未实现/待实测/未认证条目（含本文明示的待实现与不可证明限制）**阻断对应任务组发布**，不提供跳过叶子或人工修补通道。辅助 E 可计房间结构和三路复用，房型正例必须来自完整 E，详见第 3.1 节。
 
-当前认证状态：**全部规则与任务组均未认证、未实现；本文仅定义算法与边界，不构成已实现或已采集声明。**
+当前认证状态：**尚无任务组或数据通过认证，无已发布训练样本；部分受控训练规则与投影已实现，但不替代认证、不构成已采集或开放训练声明。**

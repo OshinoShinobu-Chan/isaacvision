@@ -1,12 +1,12 @@
 # HUD 信息处理
 
-本目录维护 HUD 固定区域布局、槽位裁剪、识别任务与结果回填说明，对应模型输出协议 `schema_version = 2.0`。
+本目录维护 HUD 区域锚点、按原生分辨率裁剪槽位、识别任务与结果回填说明，对应模型输出协议 `schema_version = 2.0`。
 
 ## 文档
 
-- [480p 布局说明](layout_480p.md)：坐标基准、区域/变体语义、识别边界与校准状态。
+- [动态裁剪与逻辑锚点](layout.md)：原生和模型坐标换算、区域与变体语义、识别边界。
 - [识别项目与路由清单](../models/routes.md)：各区域的模板、图标识别与程序回填分工。
-- [示例截图](../../../examples/hud_regions/README.md)：实机帧标注示例；坐标以 [`configs/hud/layout_480p.json`](../../../configs/hud/layout_480p.json) 为准。
+- [示例截图](../../../examples/hud_regions/README.md)：[`configs/hud/layout.json`](../../../configs/hud/layout.json) 在 854×480 实机画面上的区域和槽位。
 
 ## 相关文档
 

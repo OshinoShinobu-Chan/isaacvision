@@ -10,7 +10,7 @@
 
 入口用 `screen_playable` 与同帧游戏画面、菜单、暂停等模板核对 `screen.playable`。仅确认 `true` 放行；`false` 或 `null` 时第 2～8 类全为 `null`，缺失信号不默认放行。
 
-`[A]` 按 [480p 布局](../hud/layout_480p.md)定位。下表的**图标头**与世界拾取物、商品共用；**模板**由程序匹配。`slot` 按显示位置编号。
+`[A]` 按[原生分辨率和区域锚点](../hud/layout.md)定位。下表的**图标头**与世界拾取物、商品共用；**模板**由程序匹配。`slot` 按显示位置编号。
 
 | 输出位置 | 识别项目 | 处理方式 |
 |---|---|---|
@@ -54,7 +54,7 @@
 | 场景物件 | `chest` | `scene_objects.chests[]` | `type`、`state`；已打开仍保留。 |
 | 战斗效果 | `projectile` | `combat_effects.projectiles[]` | `kind`、`variant`；外观不可辨仍逐个保留框。 |
 | 战斗效果 | `beam_or_melee` | `combat_effects.beams_and_melee[]` | `kind`、`variant`、`subtype`、`start`、`end`；只取可见段，无长轴时端点为空。 |
-| 战斗效果 | `bomb` | `combat_effects.bombs[]` | `kind`、`flashing`；仅判当前加色亮帧。 |
+| 战斗效果 | `bomb` | `combat_effects.bombs[]` | `kind`、`flashing`；仅判当前加色亮帧。`box` 取最终可见本体紧框（含本体贴图中的引信，排除独立火花、粒子、背景光晕与常驻阴影）；火花不单标、不补全被遮挡本体、不得据火花推断 `flashing`。专家按实际输入的完整候选证明 `kind` 与当帧加色高亮，候选缺失拒收，不凭隐藏 ID 或计时器标注。 |
 | 战斗效果 | `area_effect` | `combat_effects.area_effects[]` | `kind`、`center`；仅中心型效果读中心。 |
 | 战斗效果 | `environmental_effect` | `combat_effects.environmental_effects[]` | `kind`；仅可引爆气云。 |
 | 战斗效果 | `indicator` | `combat_effects.indicators[]` | `kind`、`start`、`end`；线段端点按可见方向排列，无向时按 `(x,y)` 字典序排列；靶标无端点。 |
@@ -67,7 +67,11 @@
 
 ## 3. 房间解析
 
-`[E]` 使用完整原帧，独立输出第 6 类。
+`[E]` 使用完整原帧，独立输出第 6 类。训练走同一 `room` 路由，整帧输入、不裁剪。协议 2.0、6A/6B 和模型输出头不变。两类 E 都要求同帧独立 `TG-6A-GEOMETRY`、完整 `TG-6B-DOORS-ENTR` 与 `TG-B-WORLD` 通过。
+
+- 完整 E（`subject=frame`）另须 `TG-6A-ROOM` 通过且几何一致，保留全部房间字段，`loss_mask` 中 `/room/room_type_id` 为 `true`。
+- 辅助 E（`subject=room_geometry`）仅限 6A 命中两条已批准的 `AL-ROOM-04` 精确拒因之一且通过构图核验。省略房型字段与叶，掩码为 `false`。完整 6A 已通过时不生成辅助 E。
+- 已入选的两类 E 都计房间结构和三路复用，分别报告；辅助 E 不计房型或房门过渡。训练域排除 `23`、`25/26` 和 `greed_exit` 门。详见[训练侧房型监督拆分](../automatic_labeling.md#31-训练侧房型监督拆分)。
 
 | 输出位置 | 识别项目 | 处理方式 |
 |---|---|---|
@@ -83,4 +87,5 @@
 - `boss_part` 只关联同帧可确认的父 `boss`，无法确认归属时不按距离猜测。
 - 玩家死亡或复活期间，仅当其他同帧证据确认身体存在时，才保留对应的 `box=null` 条目。无框不生成裁剪候选。
 - 框含 `x_min`、`y_min`、`x_max`、`y_max`，点含 `x`、`y`。均按完整帧归一化为 `frame_norm`，水迹掩码保留原像素网格。
-- `[F]` 负责去重、[白名单回填](../../schema/top_level.md)和协议校验，是唯一写入者。失败、超时和缺失填 `null`，保留已确认实例与可靠几何。`[]`、`false`、`0` 只表达已确认结果。
+- `[F]` 负责去重、[白名单回填](../../schema/top_level.md)和协议校验，是唯一写入者。在线推理失败、超时或缺失时，按协议在允许为空的字段填 `null`，保留已确认实例与可靠几何。`[]`、`false`、`0` 只表达已确认结果。
+- 离线[自动标注](../automatic_labeling.md)要求实例完整。`FAIL` 拒收整个任务样本，只有已证 `NA` / `UNK` 可写为 `null`。辅助 E 省略房型字段及其叶，训练时按掩码跳过该项损失。

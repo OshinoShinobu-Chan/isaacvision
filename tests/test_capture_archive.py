@@ -103,9 +103,9 @@ class ArchiveTests(unittest.TestCase):
     def test_failed_rotation_leaves_a_closed_partial_block(self):
         archive = Archive(self.folder, "lossless", lambda extra: True)
         archive.write(*self.frame(0))
-        with mock.patch.object(archive_module.os, "rename", side_effect=PermissionError("locked")):
-            with self.assertRaisesRegex(PermissionError, "locked"):
-                archive.write(*self.frame(1, width=4))
+        with (mock.patch.object(archive_module.os, "rename", side_effect=PermissionError("locked")),
+              self.assertRaisesRegex(PermissionError, "locked")):
+            archive.write(*self.frame(1, width=4))
         archive.close()
         self.assertEqual((archive.frames, archive.sealed_frames, archive.partial_blocks), (1, 0, 1))
         self.assertEqual(verify(self.folder)["partial_blocks"], 1)
@@ -143,11 +143,11 @@ class ArchiveTests(unittest.TestCase):
         data = block.read_bytes()
         # Remove exactly the terminator: records themselves remain intact.
         no_footer = self.folder / "no-footer.ivc"
-        no_footer.write_bytes(data[:-archive_module._END.size])
+        no_footer.write_bytes(data[:-archive_module.BLOCK_FOOTER.size])
         with self.assertRaises(ValueError):
             list(read_block(no_footer))
         header_only = self.folder / "header-only.ivc"
-        header_only.write_bytes(data[:archive_module._BLOCK.size])
+        header_only.write_bytes(data[:archive_module.BLOCK_HEADER.size])
         with self.assertRaises(ValueError):
             list(read_block(header_only))
 
@@ -178,9 +178,8 @@ class ArchiveTests(unittest.TestCase):
                 raise OSError("simulated disk failure")
             original(stream, data)
 
-        with mock.patch.object(Archive, "_write_all", staticmethod(fail_record)):
-            with self.assertRaises(OSError):
-                archive.write(*self.frame(0))
+        with mock.patch.object(Archive, "_write_all", staticmethod(fail_record)), self.assertRaises(OSError):
+            archive.write(*self.frame(0))
         archive.close()
         self.assertFalse(list(self.folder.glob("*.ivc")))
         self.assertEqual(len(list(self.folder.glob("*.ivc.part"))), 1)
@@ -216,9 +215,9 @@ class ArchiveTests(unittest.TestCase):
 
         compressed = zstd.ZstdCompressor().compress(b"x" * 20)
         with self.assertRaises(ValueError):
-            archive_module._decompress_bounded(compressed, 10)
+            archive_module.decompress_bounded(compressed, 10)
         with self.assertRaises(ValueError):
-            archive_module._decompress_bounded(compressed + b"junk", 100)
+            archive_module.decompress_bounded(compressed + b"junk", 100)
 
     def test_partial_files_are_not_successful_blocks(self) -> None:
         partial = self.folder / "orphan.ivc.part"

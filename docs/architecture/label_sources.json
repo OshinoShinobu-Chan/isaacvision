@@ -30,7 +30,7 @@
       "check": "校验 kind 限 schema 7 项或 null，kind=null 时 variant/subtype=null；laser variant 1~15、subtype 仅按已认证视觉可辨专属子型输出 3 否则 null（允许可辨 3，不限 7.1.3/来源/变体），7.2.2/7.2.3 同图细环不可分均 null，非 laser subtype 固定 null；knife variant 0~5/9~11、hush_laser 96/101、kineti_beam 175、cleaver_slash 176、big_knife 182、death_scythe 199（各 variant 可 null）；环/非线状无法定长轴时 start/end=NA=null，线状端点遮挡/不可判经认证完整候选证明不可分才 UNK=null，box/start/end 只取画面内可见段；不判来源/阵营，可见段/归属/越界/未认证/资源/同步/冲突 FAIL。"
     },
     "AL-FX-03": {
-      "source": "证据来源为最终帧炸弹/功能范围效果/环境气云外观与封存 EntityBomb、Effect/EffectVariant 亮帧/动画字典；确定性枚举 bombs[]（kind 与单帧加色亮帧 flashing）、area_effects[]（schema 14 类 kind/box/center）与 environmental_effects[]（仅 explosive_gas_cloud），不读倒计时/伤害/来源。",
+      "source": "证据来源为最终帧炸弹/功能范围效果/环境气云外观与封存 EntityBomb、Effect/EffectVariant 亮帧/动画字典；确定性枚举 bombs[]（kind 与单帧加色亮帧 flashing）、area_effects[]（schema 14 类 kind/box/center）与 environmental_effects[]（仅 explosive_gas_cloud），不读倒计时/伤害/来源。B 的 bomb 和 D 的 bombs[].box 共用最终可见本体紧框，保留本体贴图中的引信，排除独立绘制的火花（sparks）、粒子、背景光晕和常驻阴影；火花不单独标注，不用于推断 flashing。",
       "check": "校验炸弹 kind 限 schema 21 项 EntityBomb Variant 映射（0~20；null 仅不可辨）；flashing 仅按当前单帧加色/高亮亮帧模板判定：亮帧 true、常规非亮帧外观且确认非亮帧 false、无此视觉态 NA=null、不可判仅认证完整候选证明不可分 UNK=null，禁止计时器/历史帧/隐藏倒计时；area_effects kind 限 schema 14 项或 null、仅实际功能效果，同效果多层合并、非中心型 center=NA=null，落点预警归 8.6、前摇提示归 8.7，固定地形/门/商店尖刺/敌人自身状态与纯装饰/粒子/残影/闪屏/震动按类归位；environmental_effects kind 仅 explosive_gas_cloud/null、仅 Dross 可连锁引爆气云且同团一条/分散分开，排除雾/烟/蒸汽/尘/雨/闪电/倒影/水花/粒子/光照；气云仅在认证完整候选字典后单帧语义确有多义且不可分时记 kind=UNK=null，气云边界/整团框无法确定、数量无法枚举、同步/资源/模板失败或 B 联合样本必需框缺失均 FAIL/整样本拒收，不得以 UNK=null 掩盖；拾取炸弹/TNT 不重复归本类，火箭/巨型火箭归本类不归 8.1；其余混杂/冲突/越界/未认证/同步/隐藏状态 FAIL。"
     },
     "AL-FX-04": {

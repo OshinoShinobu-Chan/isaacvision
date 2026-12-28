@@ -1,0 +1,164 @@
+{
+  "layout_version": "hud-logical-v1",
+  "units": "logical_points",
+  "regions": [
+    {
+      "region_id": "health",
+      "output_scope": "/hud/health",
+      "task_type": "hud_health",
+      "anchor": "top_left",
+      "offsets": [56, 12, 164, 66]
+    },
+    {
+      "region_id": "active_items_top_left",
+      "output_scope": "/hud/active_items",
+      "task_type": "hud_active_item_slot",
+      "anchor": "top_left",
+      "offsets": [6, 8, 62, 49],
+      "slots": [
+        {"slot_id": "active_primary", "slot_value": "primary", "role": "active_item", "offsets": [27.5, 8, 62, 49]},
+        {"slot_id": "active_secondary", "slot_value": "secondary", "role": "active_item", "offsets": [6, 8, 30, 33]}
+      ]
+    },
+    {
+      "region_id": "pocket",
+      "output_scope": "/hud/pocket/slots",
+      "task_type": "hud_pocket_slot",
+      "anchor": "bottom_right",
+      "offsets": [-48, -65, -14, -3],
+      "slots": [
+        {"slot_id": "pocket_slot_0", "slot_value": 0, "role": "pocket_slot", "offsets": [-48, -37, -14, -3]},
+        {"slot_id": "pocket_slot_1", "slot_value": 1, "role": "pocket_slot", "offsets": [-36.5, -45, -14, -24]},
+        {"slot_id": "pocket_slot_2", "slot_value": 2, "role": "pocket_slot", "offsets": [-36.5, -55, -14, -34]},
+        {"slot_id": "pocket_slot_3", "slot_value": 3, "role": "pocket_slot", "offsets": [-36.5, -65, -14, -44]}
+      ]
+    },
+    {
+      "region_id": "held_trinkets",
+      "output_scope": "/hud/held_items/trinkets",
+      "task_type": "hud_trinket_slot",
+      "anchor": "bottom_left",
+      "offsets": [19, -70, 80, -8],
+      "slots": [
+        {"slot_id": "trinket_0", "slot_value": 0, "role": "trinket", "offsets": [43, -46, 80, -8]},
+        {"slot_id": "trinket_1", "slot_value": 1, "role": "trinket", "offsets": [19, -70, 56, -32]}
+      ]
+    },
+    {
+      "region_id": "resources",
+      "output_scope": "/hud/resources",
+      "task_type": "hud_resources",
+      "anchor": "top_left",
+      "offsets": [20, 57, 35, 82],
+      "slots": [
+        {"slot_id": "resources_bomb_icon", "slot_value": null, "role": "resource_bomb_icon", "offsets": [20, 57, 35, 71]},
+        {"slot_id": "resources_key_icon", "slot_value": null, "role": "resource_key_icon", "offsets": [24, 70, 33, 82]}
+      ]
+    },
+    {
+      "region_id": "passive_items",
+      "output_scope": "/hud/passive_items/slots",
+      "task_type": "hud_passive_item_slot",
+      "anchor": "top_left",
+      "offsets": [58, 45, 134, 73],
+      "variant_rule": {
+        "selector_field": "player_character_id",
+        "variants": [
+          {
+            "variant_id": "tainted_isaac",
+            "when_value": 21,
+            "slots": [
+              {"slot_id": "passive_item_0", "slot_value": 0, "role": "passive_item", "offsets": [58, 45, 74, 61]},
+              {"slot_id": "passive_item_1", "slot_value": 1, "role": "passive_item", "offsets": [70, 45, 86, 61]},
+              {"slot_id": "passive_item_2", "slot_value": 2, "role": "passive_item", "offsets": [82, 45, 98, 61]},
+              {"slot_id": "passive_item_3", "slot_value": 3, "role": "passive_item", "offsets": [94, 45, 110, 61]},
+              {"slot_id": "passive_item_4", "slot_value": 4, "role": "passive_item", "offsets": [106, 45, 122, 61]},
+              {"slot_id": "passive_item_5", "slot_value": 5, "role": "passive_item", "offsets": [118, 45, 134, 61]},
+              {"slot_id": "passive_item_6", "slot_value": 6, "role": "passive_item", "offsets": [58, 57, 74, 73]},
+              {"slot_id": "passive_item_7", "slot_value": 7, "role": "passive_item", "offsets": [70, 57, 86, 73]},
+              {"slot_id": "passive_item_8", "slot_value": 8, "role": "passive_item", "offsets": [82, 57, 98, 73]},
+              {"slot_id": "passive_item_9", "slot_value": 9, "role": "passive_item", "offsets": [94, 57, 110, 73]},
+              {"slot_id": "passive_item_10", "slot_value": 10, "role": "passive_item", "offsets": [106, 57, 122, 73]},
+              {"slot_id": "passive_item_11", "slot_value": 11, "role": "passive_item", "offsets": [118, 57, 134, 73]}
+            ],
+            "grid_rule": {
+              "selector_source": "same_frame_visible_grid",
+              "external_birthright_allowed": false,
+              "physical_grid": {
+                "columns": 6, "rows": 2, "slot_count": 12,
+                "cell_size": {"width": 16, "height": 16},
+                "step": {"x": 12, "y": 12}
+              },
+              "layouts": [
+                {
+                  "layout_id": "grid_2x4",
+                  "visible_columns": 4, "visible_rows": 2, "slot_count": 8,
+                  "visible_offsets": [58, 45, 110, 73],
+                  "display_physical_indices": [0, 1, 2, 3, 6, 7, 8, 9],
+                  "physical_to_display": {"0": 0, "1": 1, "2": 2, "3": 3, "6": 4, "7": 5, "8": 6, "9": 7}
+                },
+                {
+                  "layout_id": "grid_2x6",
+                  "visible_columns": 6, "visible_rows": 2, "slot_count": 12,
+                  "visible_offsets": [58, 45, 134, 73],
+                  "display_physical_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+                  "physical_to_display": {"0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "10": 10, "11": 11}
+                }
+              ],
+              "ambiguity": {
+                "output": "passive_items",
+                "value": null,
+                "rule": "先看父区同帧可见网格布局（图标、灰点与完整可见布局）判别 2×4 或 2×6；无法明确判别时 passive_items=null，不按外部 Birthright 或道具直读"
+              }
+            }
+          }
+        ],
+        "fallback": "default"
+      }
+    },
+    {
+      "region_id": "poop_spell_slots",
+      "output_scope": "/hud/resources/character_specific/poop_spell_slots",
+      "task_type": "hud_poop_spell_slot",
+      "anchor": "top_left",
+      "offsets": [54, 41, 134, 65],
+      "variant_rule": {
+        "selector_field": "player_character_id",
+        "variants": [
+          {
+            "variant_id": "tainted_blue_baby",
+            "when_value": 25,
+            "slots": [
+              {"slot_id": "poop_spell_slot_0", "slot_value": 0, "role": "poop_spell_slot", "offsets": [54, 41, 78, 65]},
+              {"slot_id": "poop_spell_slot_1", "slot_value": 1, "role": "poop_spell_slot", "offsets": [70, 45, 86, 61]},
+              {"slot_id": "poop_spell_slot_2", "slot_value": 2, "role": "poop_spell_slot", "offsets": [82, 45, 98, 61]},
+              {"slot_id": "poop_spell_slot_3", "slot_value": 3, "role": "poop_spell_slot", "offsets": [94, 45, 110, 61]},
+              {"slot_id": "poop_spell_slot_4", "slot_value": 4, "role": "poop_spell_slot", "offsets": [106, 45, 122, 61]},
+              {"slot_id": "poop_spell_slot_5", "slot_value": 5, "role": "poop_spell_slot", "offsets": [118, 45, 134, 61]}
+            ]
+          }
+        ],
+        "fallback": "default"
+      }
+    },
+    {
+      "region_id": "boss_health_bar",
+      "output_scope": "/hud/boss_health_bar",
+      "task_type": "hud_boss_health_bar",
+      "anchor": "bottom_center",
+      "offsets": [-71, -35, 60, -15],
+      "variant_rule": {
+        "selector_field": "boss_hp_on_bottom",
+        "variants": [
+          {
+            "variant_id": "top",
+            "when_value": false,
+            "anchor": "top_center",
+            "offsets": [-71, 13, 60, 33]
+          }
+        ],
+        "fallback": "default"
+      }
+    }
+  ]
+}

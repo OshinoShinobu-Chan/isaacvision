@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import os
 import pathlib
 import struct
@@ -12,25 +12,28 @@ from collections.abc import Callable, Iterator
 
 import zstandard as zstd
 
+from isaacvision.capture.lossless import MAX_DIMENSION, MAX_PIXELS
 from isaacvision.capture.lossless import Decoder as LosslessDecoder
 from isaacvision.capture.lossless import Encoder as LosslessEncoder
-from isaacvision.capture.lossless import MAX_DIMENSION, MAX_PIXELS
 from isaacvision.capture.trace import MAX_TRACE_BYTES, trace_summary
 
-__all__ = ["Archive", "QuotaError", "read_block", "verify"]
+__all__ = [
+    "BLOCK_FOOTER", "BLOCK_HEADER", "LOSSLESS_CODEC", "MAX_BLOCK_BYTES", "MAX_ENCODED_BYTES",
+    "MAX_META_BYTES", "MAX_TRACE_BYTES", "RECORD_HEADER", "Archive", "QuotaError",
+    "decompress_bounded", "read_block", "verify",
+]
 
-_BLOCK = struct.Struct(">4sBII")
-_RECORD = struct.Struct(">4sIIII")
-_END = struct.Struct(">4sIQ32s")
+BLOCK_HEADER = struct.Struct(">4sBII")
+RECORD_HEADER = struct.Struct(">4sIIII")
+BLOCK_FOOTER = struct.Struct(">4sIQ32s")
 _MAGIC = b"IVC1"
 _REC_MAGIC = b"IVR1"
 _END_MAGIC = b"IVE1"
-_LOSSLESS, _HEVC = 0, 1
-_MAX_META = 4 * 1024 * 1024
-_MAX_TRACE = MAX_TRACE_BYTES
+LOSSLESS_CODEC, _HEVC = 0, 1
+MAX_META_BYTES = 4 * 1024 * 1024
 _MAX_RAW = MAX_PIXELS * 4
-_MAX_ENCODED = _MAX_RAW + 1024 * 1024
-_MAX_BLOCK_BYTES = 512 * 1024 * 1024
+MAX_ENCODED_BYTES = _MAX_RAW + 1024 * 1024
+MAX_BLOCK_BYTES = 512 * 1024 * 1024
 _BLOCK_BYTES = 128 * 1024 * 1024
 _BLOCK_SECONDS_NS = 5_000_000_000
 _CLOSE_RESERVE = 64 * 1024
@@ -65,7 +68,7 @@ def _dimensions(width: object, height: object) -> int:
 
 def _check_meta(meta: object) -> tuple[dict, int, int, int]:
     if not isinstance(meta, dict):
-        raise ValueError("meta must be a dict")
+        raise ValueError("meta must be a dict")  # noqa: TRY004 - malformed archive record
     for key in ("frame_id", "present_seq", "timestamp_ns", "width", "height"):
         if key not in meta:
             raise ValueError(f"meta missing {key}")
@@ -138,7 +141,7 @@ class Archive:
                 return candidate
 
     def _start(self, width: int, height: int, timestamp: int) -> None:
-        self._allowed(_BLOCK.size)
+        self._allowed(BLOCK_HEADER.size)
         path = self._new_path()
         part = path.with_suffix(path.suffix + ".part")
         self._stream = part.open("xb")
@@ -151,8 +154,8 @@ class Archive:
         else:
             self._encoder.restart()
         self._width, self._height = width, height
-        header = _BLOCK.pack(_MAGIC, _LOSSLESS if self.codec == "lossless" else _HEVC,
-                             width, height)
+        codec = LOSSLESS_CODEC if self.codec == "lossless" else _HEVC
+        header = BLOCK_HEADER.pack(_MAGIC, codec, width, height)
         try:
             self._write_all(self._stream, header)
         except _ShortWriteError as exc:
@@ -174,8 +177,8 @@ class Archive:
         if self._poisoned or self._block_frames == 0:
             self._close_part(stream)
             return
-        footer = _END.pack(_END_MAGIC, self._block_frames,
-                           self._block_bytes + _END.size, self._digest.digest())
+        footer = BLOCK_FOOTER.pack(_END_MAGIC, self._block_frames,
+                                   self._block_bytes + BLOCK_FOOTER.size, self._digest.digest())
         # Every accepted record left this 64 KiB reserve for a footer and close.
         self._allowed(0)
         try:
@@ -229,12 +232,12 @@ class Archive:
         meta, raw_size, width, height = _check_meta(meta)
         if not isinstance(pixels, (bytes, bytearray, memoryview)) or memoryview(pixels).nbytes != raw_size:
             raise ValueError("pixels must be exactly width*height*4 BGRA8 bytes")
-        if not isinstance(trace, (bytes, bytearray, memoryview)) or memoryview(trace).nbytes > _MAX_TRACE:
+        if not isinstance(trace, (bytes, bytearray, memoryview)) or memoryview(trace).nbytes > MAX_TRACE_BYTES:
             raise ValueError("trace must be bytes-like and at most 256 KiB")
         now = (meta["frame_id"], meta["present_seq"], meta["timestamp_ns"])
         json_bytes = json.dumps(meta, ensure_ascii=False, separators=(",", ":"),
                                 allow_nan=False).encode("utf-8")
-        if len(json_bytes) > _MAX_META:
+        if len(json_bytes) > MAX_META_BYTES:
             raise ValueError("meta exceeds size limit")
         meta_blob = _ZSTD.compress(json_bytes)
         trace_blob = _ZSTD.compress(bytes(trace))
@@ -258,14 +261,14 @@ class Archive:
         except Exception:
             self._poisoned = True
             raise
-        if not isinstance(encoded, bytes) or not encoded or len(encoded) > _MAX_ENCODED:
+        if not isinstance(encoded, bytes) or not encoded or len(encoded) > MAX_ENCODED_BYTES:
             self._poisoned = True
             raise ValueError("encoder returned invalid or excessive pixel payload")
         body = meta_blob + encoded + trace_blob
         prefix = struct.pack(">4sIII", _REC_MAGIC, len(meta_blob), len(encoded), len(trace_blob))
         crc = zlib.crc32(prefix)
         crc = zlib.crc32(body, crc) & 0xffffffff
-        record = _RECORD.pack(_REC_MAGIC, len(meta_blob), len(encoded), len(trace_blob), crc)
+        record = RECORD_HEADER.pack(_REC_MAGIC, len(meta_blob), len(encoded), len(trace_blob), crc)
         amount = len(record) + len(body)
         try:
             self._allowed(amount)
@@ -274,7 +277,7 @@ class Archive:
             # was refused storage. Previously completed records remain sealable.
             self._write_blocked = True
             raise
-        if self._block_bytes + amount + _END.size > _MAX_BLOCK_BYTES:
+        if self._block_bytes + amount + BLOCK_FOOTER.size > MAX_BLOCK_BYTES:
             self._poisoned = True
             raise ValueError("block exceeds size limit")
         try:
@@ -316,7 +319,7 @@ def _read_exact(stream, size: int) -> bytes:
     return data
 
 
-def _decompress_bounded(payload: bytes, limit: int) -> bytes:
+def decompress_bounded(payload: bytes, limit: int) -> bytes:
     """Decode exactly one bounded zstd frame and reject trailing bytes."""
     try:
         params = zstd.get_frame_parameters(payload)
@@ -349,32 +352,32 @@ def read_block(path: pathlib.Path, *, diagnostic: bool = False) -> Iterator[tupl
     path = pathlib.Path(path)
     if path.name.endswith(".part"):
         raise ValueError("partial block is not readable as a successful block")
-    if path.stat().st_size > _MAX_BLOCK_BYTES:
+    if path.stat().st_size > MAX_BLOCK_BYTES:
         raise ValueError("block exceeds size limit")
     with path.open("rb") as stream:
-        header = _read_exact(stream, _BLOCK.size)
-        magic, codec, width, height = _BLOCK.unpack(header)
+        header = _read_exact(stream, BLOCK_HEADER.size)
+        magic, codec, width, height = BLOCK_HEADER.unpack(header)
         raw_size = _dimensions(width, height)
-        if magic != _MAGIC or codec not in (_LOSSLESS, _HEVC):
+        if magic != _MAGIC or codec not in (LOSSLESS_CODEC, _HEVC):
             raise ValueError("invalid block header")
-        decoder = (LosslessDecoder(width, height) if codec == _LOSSLESS
+        decoder = (LosslessDecoder(width, height) if codec == LOSSLESS_CODEC
                    else _video_decoder(width, height))
         last = None
         count = 0
         digest = hashlib.sha256()
-        block_length = _BLOCK.size
+        block_length = BLOCK_HEADER.size
         while True:
             magic_part = stream.read(4)
             if len(magic_part) != 4:
                 raise ValueError("missing or truncated block footer")
             if magic_part == _END_MAGIC:
-                tail = _read_exact(stream, _END.size - 4)
-                _, declared_count, declared_length, declared_digest = _END.unpack(
+                tail = _read_exact(stream, BLOCK_FOOTER.size - 4)
+                _, declared_count, declared_length, declared_digest = BLOCK_FOOTER.unpack(
                     magic_part + tail
                 )
                 if count == 0 or declared_count != count:
                     raise ValueError("block footer frame count mismatch")
-                if declared_length != block_length + _END.size:
+                if declared_length != block_length + BLOCK_FOOTER.size:
                     raise ValueError("block footer total length mismatch")
                 if declared_digest != digest.digest():
                     raise ValueError("block digest mismatch")
@@ -383,11 +386,12 @@ def read_block(path: pathlib.Path, *, diagnostic: bool = False) -> Iterator[tupl
                 return
             if magic_part != _REC_MAGIC:
                 raise ValueError("invalid record or footer magic")
-            head = magic_part + _read_exact(stream, _RECORD.size - 4)
-            rec_magic, ml, pl, tl, crc = _RECORD.unpack(head)
-            if rec_magic != _REC_MAGIC or not 1 <= ml <= _MAX_META + 1024 or not 1 <= pl <= _MAX_ENCODED or not 1 <= tl <= _MAX_TRACE + 1024:
+            head = magic_part + _read_exact(stream, RECORD_HEADER.size - 4)
+            rec_magic, ml, pl, tl, crc = RECORD_HEADER.unpack(head)
+            if (rec_magic != _REC_MAGIC or not 1 <= ml <= MAX_META_BYTES + 1024
+                    or not 1 <= pl <= MAX_ENCODED_BYTES or not 1 <= tl <= MAX_TRACE_BYTES + 1024):
                 raise ValueError("invalid record lengths or magic")
-            if ml + pl + tl > _MAX_META + _MAX_ENCODED + _MAX_TRACE + 1024:
+            if ml + pl + tl > MAX_META_BYTES + MAX_ENCODED_BYTES + MAX_TRACE_BYTES + 1024:
                 raise ValueError("record exceeds size limit")
             body = _read_exact(stream, ml + pl + tl)
             prefix = struct.pack(">4sIII", rec_magic, ml, pl, tl)
@@ -395,8 +399,8 @@ def read_block(path: pathlib.Path, *, diagnostic: bool = False) -> Iterator[tupl
             if actual != crc:
                 raise ValueError("record CRC mismatch")
             try:
-                meta_raw = _decompress_bounded(body[:ml], _MAX_META)
-                trace_raw = _decompress_bounded(body[ml + pl:], _MAX_TRACE)
+                meta_raw = decompress_bounded(body[:ml], MAX_META_BYTES)
+                trace_raw = decompress_bounded(body[ml + pl:], MAX_TRACE_BYTES)
                 meta = json.loads(meta_raw.decode("utf-8"))
                 meta, expected, mw, mh = _check_meta(meta)
             except (zstd.ZstdError, UnicodeError, json.JSONDecodeError, TypeError) as exc:
@@ -420,7 +424,7 @@ def read_block(path: pathlib.Path, *, diagnostic: bool = False) -> Iterator[tupl
                 raise ValueError(f"pixel decode failed: {exc}") from exc
             if len(pixels) != raw_size:
                 raise ValueError("decoded pixel length mismatch")
-            if codec == _LOSSLESS and "raw_crc32" in meta and zlib.crc32(pixels) != meta["raw_crc32"]:
+            if codec == LOSSLESS_CODEC and "raw_crc32" in meta and zlib.crc32(pixels) != meta["raw_crc32"]:
                 raise ValueError("lossless source checksum mismatch")
             last = now
             count += 1

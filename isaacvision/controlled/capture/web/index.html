@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101718">
+  <title>受控采集监控 · IsaacVision</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳转至监控内容</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="27" height="27" viewBox="0 0 28 28" fill="none">
+            <path d="M8 4H4v4m16-4h4v4M4 20v4h4m16-4v4h-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M7 14s2.6-4.5 7-4.5 7 4.5 7 4.5-2.6 4.5-7 4.5-7-4.5-7-4.5Z" stroke="currentColor" stroke-width="1.5"/>
+            <circle cx="14" cy="14" r="1.6" fill="currentColor"/>
+          </svg>
+        </span>
+        <span>IsaacVision <small>采集工作台</small></span>
+      </div>
+      <button id="refresh" type="button" class="outline-button">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M16 8a6.2 6.2 0 0 0-10.5-2.8L3.3 7.4m0-4.3v4.3h4.4M4 12a6.2 6.2 0 0 0 10.5 2.8l2.2-2.2m0 4.3v-4.3h-4.4"
+                stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="refresh-label">立即刷新</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" class="shell">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <div class="eyebrow"><span class="accent-rule"></span> 本地监控 <span class="separator">/</span> 只读</div>
+        <h1 id="title">受控采集监控</h1>
+        <p class="hero-copy">追踪任务进度、采集进程和最近成功截图。</p>
+      </div>
+      <div class="connection-card">
+        <div id="connection" class="connection-line" data-tone="neutral" role="status">
+          <span class="signal" aria-hidden="true"></span><strong id="connection-label">正在连接</strong>
+        </div>
+        <p id="connection-detail">等待来自采集任务的状态快照。</p>
+        <div class="refresh-note"><span aria-hidden="true">↻</span> 每 <span id="refresh-interval">60</span> 秒自动刷新</div>
+      </div>
+    </section>
+
+    <noscript><p class="empty">启用 JavaScript 后可查看采集状态与截图。</p></noscript>
+
+    <section class="overview" aria-labelledby="overview-title">
+      <article class="panel progress-panel">
+        <header class="panel-heading">
+          <h2 id="overview-title">任务进度</h2>
+          <span id="run-state" class="pill" data-tone="neutral">等待快照</span>
+        </header>
+        <div class="progress-heading">
+          <div class="progress-numbers"><strong id="captured">—</strong><span id="total">/ —</span></div>
+          <span id="progress-value" class="progress-value">—</span>
+        </div>
+        <p class="progress-caption">成功采集 / 计划总数</p>
+        <progress id="capture-progress" value="0" max="100" aria-label="成功采集进度"></progress>
+        <p id="run-message" class="run-message" dir="auto">进度按成功采集数计算。</p>
+        <dl class="run-meta">
+          <div><dt>任务编号</dt><dd><bdi id="run-id">—</bdi></dd></div>
+          <div><dt>开始时间</dt><dd><time id="started-at">—</time></dd></div>
+          <div><dt>快照时间</dt><dd><time id="updated-at">—</time></dd></div>
+        </dl>
+      </article>
+
+      <div class="metrics" aria-label="任务统计">
+        <article class="panel metric">
+          <h2>采集速率</h2><p class="metric-reading"><strong id="rate">—</strong><small>每分钟</small></p>
+        </article>
+        <article class="panel metric">
+          <h2>采集失败</h2><p class="metric-reading"><strong id="failed">—</strong><small>次</small></p>
+        </article>
+        <article class="panel metric">
+          <h2>独立重放成功</h2><p class="metric-reading"><strong id="replayed">—</strong><small>帧</small></p>
+          <p class="metric-note">已通过逐像素一致性检查。</p>
+        </article>
+        <article class="panel metric certification">
+          <h2>训练认证通过</h2><p class="metric-reading"><strong id="certified">—</strong></p>
+          <p class="metric-note">成功采集的截图未必通过训练认证。</p>
+        </article>
+        <article class="panel metric disk">
+          <h2>空间用量</h2>
+          <p class="metric-reading"><strong id="disk-used">—</strong></p>
+          <p id="disk-budget" class="metric-note">预算 —</p>
+          <progress id="disk-progress" value="0" max="100" aria-label="磁盘预算使用比例"></progress>
+        </article>
+        <article id="temporary-panel" class="panel metric temporary" aria-labelledby="temporary-title">
+          <header class="temporary-heading">
+            <h2 id="temporary-title">暂存状态</h2>
+            <span id="temporary-status" class="pill" data-tone="neutral">等待快照</span>
+          </header>
+          <dl class="temporary-stats">
+            <div><dt>当前采样</dt><dd><strong id="temporary-sampled">—</strong></dd></div>
+            <div><dt>已采样峰值</dt><dd><strong id="temporary-sampled-peak">—</strong></dd></div>
+            <div><dt>预留峰值</dt><dd><strong id="temporary-reserved-peak">—</strong></dd></div>
+            <div><dt>限额</dt><dd><strong id="temporary-limit">—</strong></dd></div>
+          </dl>
+          <p id="temporary-note" class="metric-note" data-tone="neutral">暂存数值来自状态快照采样，不代表连续实测。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="workers-title">
+      <header class="section-heading">
+        <div><h2 id="workers-title">采集进程</h2><p>各进程的场景、配方标签和执行状态。</p></div>
+        <span class="section-count" id="worker-count">—</span>
+      </header>
+      <div class="worker-grid" id="workers"><p class="empty">等待进程信息。</p></div>
+    </section>
+
+    <section class="section" aria-labelledby="recent-title">
+      <header class="section-heading">
+        <div><h2 id="recent-title">最近成功截图</h2><p>从新到旧 · 配方标签描述采集计划，不代表训练标注。</p></div>
+        <span class="section-count" id="recent-count">—</span>
+      </header>
+      <div class="recent-grid" id="recent"><p class="empty">等待首张成功截图。</p></div>
+    </section>
+
+    <footer class="footer"><span>IsaacVision / 受控采集</span><span>时刻按浏览器本地时区显示</span></footer>
+  </main>
+
+  <dialog id="preview-dialog" aria-labelledby="preview-title">
+    <div class="preview-detail">
+      <header class="preview-heading">
+        <div><p class="eyebrow">成功截图 · 854 × 480</p><h2 id="preview-title" dir="auto">截图预览</h2></div>
+        <button id="preview-close" type="button" class="outline-button" autofocus>关闭</button>
+      </header>
+      <div class="preview-image">
+        <img id="preview-image" width="854" height="480" alt="成功截图">
+        <p id="preview-error" hidden>此截图已不可用，请刷新后重试。</p>
+      </div>
+      <div class="preview-meta"><p id="preview-meta"></p><div id="preview-tags" class="tags"></div></div>
+    </div>
+  </dialog>
+</body>
+</html>

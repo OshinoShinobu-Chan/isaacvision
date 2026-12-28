@@ -8,7 +8,7 @@
 |---|---|---|
 | `frame_id` | `int` | 采集 mod 与图像原子绑定的非负整数（拒绝布尔）；同采集会话唯一严格递增、不可回退/复用，允许丢帧空洞；跨换局/层/房间持续递增，仅新进程/mod 会话新开（跨会话不保证全局唯一）；仅内部关联，不写入最终 JSON。 |
 | `image` | `Any` | 完整帧不可变引用，不得为 `None`；裁剪、缩放、padding、mask 须生成派生对象。 |
-| `width` / `height` | `int` | 完整帧像素宽高，正整数，拒绝布尔。 |
+| `width` / `height` | `int` | 缩放前完整帧的原生像素宽高，正整数，拒绝布尔。[HUD 定位](../hud/layout.md)使用该尺寸，生成模型输入时保留原值。 |
 | `timestamp` | `float \| None` | 可选时间戳/帧时间提示，有限数值，单位由来源提供；`None` 不可用。 |
 | `external_ctx` | `ExternalContext \| None` | 可选只读外部上下文，其 `frame_id` 须与 `frame_id` 一致；`None` 未提供。 |
 

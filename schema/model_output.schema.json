@@ -4105,7 +4105,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "box", "flashing"],
-      "description": "8.3 活动炸弹（EntityBomb，EntityType 4）；不包含可拾取炸弹（7.3）与场景 TNT/Movable TNT（7.1）。巨魔炸弹 5.40.6 转换特例：5.40.6 出现时可能为空动画，下一逻辑 tick 转为活动炸弹 4.18.0；仅按当前帧实际可见渲染形态归类，当前可见 4.18.0 归本类，不与 7.3/7.5 的巨魔炸弹拾取物重复输出，不断言 5.40.6 永不可见。",
+      "description": "8.3 活动炸弹（EntityBomb，EntityType 4）；不包含可拾取炸弹（7.3）与场景 TNT/Movable TNT（7.1）。box 仅框最终可见本体，保留本体贴图中的引信，排除独立绘制的火花（sparks）、粒子、背景光晕和常驻阴影。火花不单独标注。巨魔炸弹 5.40.6 转换特例：5.40.6 出现时可能为空动画，下一逻辑 tick 转为活动炸弹 4.18.0；仅按当前帧实际可见渲染形态归类，当前可见 4.18.0 归本类，不与 7.3/7.5 的巨魔炸弹拾取物重复输出，不断言 5.40.6 永不可见。",
       "properties": {
         "kind": {
           "type": ["string", "null"],

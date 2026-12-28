@@ -10,6 +10,7 @@
 - `frame_px` 仅用于内部图像操作，不对应最终输出；显式例外是水迹 `combat_effects.creeps[].mask` 使用完整原始帧像素网格（见 [第 8 类 8.4](../../schema/categories/08_combat_effects.md)）。`crop_norm` 仅用于裁剪模块本地适配契约，由适配器双向换算。
 - `creeps[].mask` 是最终协议表达可见水迹像素的必需可空字段，非输入遮盖或内部 `mask_ref`；`null` 为形状不可靠，不表示无水迹；`[B]` 输入保持完整原始帧不遮挡。
 - 几何不可用（零面积、反转、非有限、越界、部分缺失）时，持有对象将字段整体置为 `None`，不得部分填充或默认零值代替；构造不校验，由调用方/适配层/裁剪适配器保证。
+- [HUD 裁剪](../hud/layout.md)分别保存原生像素框 `native_roi_px` 和模型整帧像素框 `roi_px`。模型框向外取整，可能多包含边缘像素。`CropSpec.source_box` 对应实际裁剪的模型框归一化结果；核对原生范围时直接使用 `native_roi_px`。
 
 ### `CoordinateSpace`
 

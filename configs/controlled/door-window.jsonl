@@ -1,0 +1,3 @@
+{"scene":{"commands":["closedoor 0"],"expected":null,"room":null,"seed":1234567,"stage":null,"tick":12},"tags":["定向 · 开合过渡","左门","槽位 0"]}
+{"scene":{"commands":["closedoor 2"],"expected":null,"room":null,"seed":1234567,"stage":null,"tick":12},"tags":["定向 · 开合过渡","右门","槽位 2"]}
+{"scene":{"commands":["closedoor 3"],"expected":null,"room":null,"seed":1234567,"stage":null,"tick":12},"tags":["定向 · 开合过渡","下门","槽位 3"]}
