@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          enable-cache: true
+      - name: Install Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Lint, format and test
+        id: checks
+        env:
+          PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/pytest.xml
+        run: uv run --locked pre-commit run --all-files --show-diff-on-failure
+      - name: Summarize test results
+        id: report
+        if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
+        uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # v2.6
+        with:
+          paths: ${{ runner.temp }}/pytest.xml
+          show: fail, skip
+      - name: Require 100% of tests to pass
+        if: ${{ !cancelled() && steps.report.outcome == 'success' }}
+        env:
+          PASSED: ${{ steps.report.outputs.passed }}
+          TOTAL: ${{ steps.report.outputs.total }}
+        shell: python
+        run: |
+          import os
+          passed = int(os.environ["PASSED"])
+          total = int(os.environ["TOTAL"])
+          if not total:
+              raise SystemExit("No tests ran")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(f"**测试通过率：{passed}/{total}（{passed / total:.2%}）**", file=summary)
+          if passed != total:
+              raise SystemExit("All tests must pass; check failures and skips in the summary")

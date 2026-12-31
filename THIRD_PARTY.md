@@ -1,6 +1,6 @@
-# M0 第三方代码
+# IsaacVision 第三方代码与许可
 
-`isaacvision/actions.py`、`isaacvision/env.py` 和 `mod/` 改编自
+`isaacvision/bridge/actions.py`、`isaacvision/env/core.py` 和 `mod/` 改编自
 [Scalcaneo/isaac-rl](https://github.com/Scalcaneo/isaac-rl/tree/f49c9ada548689e0c047dbe523276bb86652097e)
 的 `mod/isaac_env.py` 与 `mod/main.lua`，基准为 `f49c9ada548689e0c047dbe523276bb86652097e`。
 本地保留 Gymnasium 接口、移动/射击顺序、回环 TCP 同步应答、种子命令和输入回调，

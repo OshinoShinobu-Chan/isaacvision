@@ -7,28 +7,34 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import shutil
 import stat
+import struct
 import sys
 import tempfile
+from pathlib import Path
 from typing import Iterator
 
 import numpy as np
 from PIL import Image
 
-_SHAPE = (480, 854, 3)
+from ..config import MAX_PIXELS, validate_size
+
 _KINDS = {"reset", "step", "fault", "close"}
 _MAX_JSON = 1_048_576
 _MAX_ENTRIES = 100_000
 _MAX_MANIFEST = 16 * 1024 * 1024
 _MAX_RECORD_TOTAL = 64 * 1024 * 1024
+# Allow the full RGB payload plus row filters, compression, and chunk overhead.
+_MAX_PNG = 3 * MAX_PIXELS + 1024 * 1024
 _MANIFEST = "manifest.json"
 
 
 def _json_bytes(value: object) -> bytes:
     try:
-        data = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        data = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode(
+            "utf-8"
+        )
     except (TypeError, ValueError, UnicodeError) as exc:
         raise ValueError("value must be finite JSON data") from exc
     if len(data) > _MAX_JSON:
@@ -97,22 +103,43 @@ def _decode_json(data: bytes) -> object:
 
 
 def _image_bytes(root: Path, index: int, digest: str) -> bytes:
-    data = _read_regular(root / f"rgb/{index:06d}.png", 4 * 1024 * 1024)
+    data = _read_regular(root / f"rgb/{index:06d}.png", _MAX_PNG)
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("trace RGB integrity check failed")
     return data
 
 
-def _load(path: Path) -> tuple[dict, list[tuple[dict, str | None]]]:
+def _declared_size(header: dict) -> tuple[int, int] | None:
+    if "size" not in header:
+        return None
+    size = header["size"]
+    if not isinstance(size, list) or len(size) != 2:
+        raise ValueError("trace size must be [width, height]")
+    return validate_size(*size)
+
+
+def _png_size(data: bytes, expected: tuple[int, int] | None) -> tuple[int, int]:
+    # Check the PNG signature and the dimensions in IHDR before opening the image.
+    if len(data) < 24 or not data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+        raise ValueError("invalid RGB image")
+    size = validate_size(*struct.unpack_from(">II", data, 16))
+    if expected is not None and size != expected:
+        raise ValueError("RGB image size does not match trace size")
+    return size
+
+
+def _load(path: Path) -> tuple[dict, list[tuple[dict, str | None]], tuple[int, int] | None]:
     _, root = _path_parts(path)
     if root.is_symlink() or not root.is_dir():
         raise ValueError("trace path must be a real directory")
     for entry in root.iterdir():
         if entry.is_symlink():
             raise ValueError("trace contains a symlink")
-        if not (entry.name in {"metadata.json", _MANIFEST} or
-                (entry.name == "records" and entry.is_dir()) or
-                (entry.name == "rgb" and entry.is_dir())):
+        if not (
+            entry.name in {"metadata.json", _MANIFEST}
+            or (entry.name == "records" and entry.is_dir())
+            or (entry.name == "rgb" and entry.is_dir())
+        ):
             raise ValueError("trace contains unexpected files")
     metadata_data = _read_regular(root / "metadata.json", _MAX_JSON)
     metadata = _decode_json(metadata_data)
@@ -121,8 +148,16 @@ def _load(path: Path) -> tuple[dict, list[tuple[dict, str | None]]]:
         raise ValueError("invalid trace header")
     if metadata.get("training_eligible") is not False or metadata.get("authorized") is not True:
         raise ValueError("invalid trace authorization metadata")
-    if manifest.get("version") != 1 or manifest.get("metadata_sha256") != hashlib.sha256(metadata_data).hexdigest():
+    if (
+        manifest.get("version") != 1
+        or manifest.get("metadata_sha256") != hashlib.sha256(metadata_data).hexdigest()
+    ):
         raise ValueError("metadata integrity check failed")
+    size = _declared_size(metadata)
+    manifest_dimensions = _declared_size(manifest)
+    if size is not None and manifest_dimensions is not None and size != manifest_dimensions:
+        raise ValueError("metadata size does not match manifest size")
+    size = size or manifest_dimensions
     entries = manifest.get("entries")
     if not isinstance(entries, list) or len(entries) > _MAX_ENTRIES:
         raise ValueError("invalid trace entry list")
@@ -137,7 +172,10 @@ def _load(path: Path) -> tuple[dict, list[tuple[dict, str | None]]]:
         expected_files.add(f"records/{rec_name}")
         if image_name:
             expected_files.add(f"rgb/{image_name}")
-        for key, rel in (("record", f"records/{rec_name}"), ("rgb", f"rgb/{image_name}" if image_name else None)):
+        for key, rel in (
+            ("record", f"records/{rec_name}"),
+            ("rgb", f"rgb/{image_name}" if image_name else None),
+        ):
             digest = item.get(key)
             if rel is None:
                 if digest is not None:
@@ -145,7 +183,7 @@ def _load(path: Path) -> tuple[dict, list[tuple[dict, str | None]]]:
                 continue
             if not isinstance(digest, str) or len(digest) != 64:
                 raise ValueError("invalid digest")
-            limit = _MAX_JSON if key == "record" else 4 * 1024 * 1024
+            limit = _MAX_JSON if key == "record" else _MAX_PNG
             info = (root / rel).lstat()
             if key == "record":
                 record_total += info.st_size
@@ -162,14 +200,15 @@ def _load(path: Path) -> tuple[dict, list[tuple[dict, str | None]]]:
                     raise ValueError("record/image mismatch")
                 output.append((record, item["rgb"]))
             else:
+                size = _png_size(data, size)
                 try:
                     with Image.open(io.BytesIO(data)) as image:
-                        if image.format != "PNG" or image.size != (_SHAPE[1], _SHAPE[0]) or image.mode != "RGB":
+                        if image.format != "PNG" or image.size != size or image.mode != "RGB":
                             raise ValueError("invalid RGB image")
                         image.verify()
                     with Image.open(io.BytesIO(data)) as image:
                         image.load()
-                except (OSError, Image.DecompressionBombError) as exc:
+                except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
                     raise ValueError("invalid RGB image") from exc
     actual = set()
     actual_dirs = set()
@@ -181,13 +220,15 @@ def _load(path: Path) -> tuple[dict, list[tuple[dict, str | None]]]:
             actual_dirs.add(directory.relative_to(root).as_posix())
         for filename in files:
             actual.add((Path(base) / filename).relative_to(root).as_posix())
-    if actual != expected_files or actual_dirs != {name for name in ("records", "rgb") if (root / name).exists()}:
+    if actual != expected_files or actual_dirs != {
+        name for name in ("records", "rgb") if (root / name).exists()
+    }:
         raise ValueError("trace file set does not match manifest")
     for directory in ("records", "rgb"):
         sub = root / directory
         if sub.exists() and not sub.is_dir():
             raise ValueError("invalid trace directory")
-    return metadata, output
+    return metadata, output, size
 
 
 class Recorder:
@@ -196,12 +237,14 @@ class Recorder:
     Notes:
         The target must be a new directory. Appends are ordered and validated
         before storage; a trace becomes visible only after successful context exit.
+        RGB frames use the size declared in metadata, bound by the caller, or
+        inferred from the first frame, in order of availability.
         This class does not enforce event timing or caller authorization.
 
     Attributes:
         path (Path): New destination directory; must not exist or be a symlink.
         metadata (dict): Finite JSON object with `training_eligible` false and
-            `authorized` true.
+            `authorized` true. Optional `size` is `[width, height]` in pixels.
         max_bytes (int): Positive upper bound for the published trace.
     """
 
@@ -212,8 +255,13 @@ class Recorder:
         if not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0:
             raise ValueError("max_bytes must be a positive integer")
         _validate_json(metadata)
-        if not isinstance(metadata, dict) or metadata.get("training_eligible") is not False or metadata.get("authorized") is not True:
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("training_eligible") is not False
+            or metadata.get("authorized") is not True
+        ):
             raise ValueError("metadata must mark training_eligible false and authorized true")
+        self._size = _declared_size(metadata)
         self.path = original
         self.metadata = dict(metadata)
         self.max_bytes = max_bytes
@@ -227,13 +275,12 @@ class Recorder:
             self._entries: list[dict] = []
             (self._temp / "records").mkdir()
             (self._temp / "rgb").mkdir()
-            self._metadata_data = _json_bytes(self.metadata)
-            if len(self._metadata_data) > max_bytes:
+            metadata_data = _json_bytes(self.metadata)
+            if len(metadata_data) > max_bytes:
                 raise ValueError("metadata exceeds max_bytes")
-            (self._temp / "metadata.json").write_bytes(self._metadata_data)
-            self._used = len(self._metadata_data)
-            header = {"version": 1, "metadata_sha256": hashlib.sha256(self._metadata_data).hexdigest(), "entries": []}
-            self._manifest_base = len(json.dumps(header, separators=(",", ":")).encode()) - 2
+            (self._temp / "metadata.json").write_bytes(metadata_data)
+            self._used = len(metadata_data)
+            self._metadata_digest = hashlib.sha256(metadata_data).hexdigest()
             self._manifest_items_size = 0
             self._record_total = 0
         except BaseException:
@@ -244,6 +291,23 @@ class Recorder:
         if self._closed:
             raise ValueError("recorder is closed")
         return self
+
+    def bind_size(self, size: tuple[int, int]) -> None:
+        """Set the native RGB size in pixels, or confirm the already known size."""
+        if self._closed:
+            raise ValueError("recorder is closed")
+        if not isinstance(size, tuple) or len(size) != 2:
+            raise ValueError("RGB size must be a (width, height) tuple")
+        size = validate_size(*size)
+        if self._size is not None and self._size != size:
+            raise ValueError("RGB size does not match trace size")
+        self._size = size
+
+    def _manifest_bytes(self, size: tuple[int, int] | None, entries: list[dict]) -> bytes:
+        manifest = {"version": 1, "metadata_sha256": self._metadata_digest, "entries": entries}
+        if size is not None:
+            manifest["size"] = size
+        return json.dumps(manifest, separators=(",", ":")).encode()
 
     def append(self, record: dict, rgb: np.ndarray | None) -> None:
         if self._closed:
@@ -258,13 +322,23 @@ class Recorder:
         if len(self._entries) >= _MAX_ENTRIES:
             raise ValueError("record count limit exceeded")
         image_data = None
+        size = self._size
         if rgb is not None:
-            if not isinstance(rgb, np.ndarray) or rgb.shape != _SHAPE or rgb.dtype != np.uint8:
-                raise ValueError("rgb must be uint8 with shape (480, 854, 3)")
+            if (
+                not isinstance(rgb, np.ndarray)
+                or rgb.ndim != 3
+                or rgb.shape[2] != 3
+                or rgb.dtype != np.uint8
+            ):
+                raise ValueError("rgb must be uint8 with shape (height, width, 3)")
+            height, width, _ = rgb.shape
+            size = validate_size(width, height)
+            if self._size is not None and size != self._size:
+                raise ValueError("RGB image size does not match trace size")
             buffer = io.BytesIO()
-            Image.fromarray(rgb, mode="RGB").save(buffer, format="PNG", optimize=False, compress_level=1)
+            Image.fromarray(rgb).save(buffer, format="PNG", optimize=False, compress_level=1)
             image_data = buffer.getvalue()
-            if len(image_data) > 4 * 1024 * 1024:
+            if len(image_data) > _MAX_PNG:
                 raise ValueError("encoded RGB exceeds size limit")
         index = len(self._entries)
         record_name = f"{index:06d}.json"
@@ -274,16 +348,28 @@ class Recorder:
             "rgb": hashlib.sha256(image_data).hexdigest() if image_data is not None else None,
         }
         entry_size = len(json.dumps(entry, separators=(",", ":")).encode())
-        manifest_size = self._manifest_base + 2 + self._manifest_items_size + entry_size + len(self._entries)
+        manifest_size = (
+            len(self._manifest_bytes(size, []))
+            + self._manifest_items_size
+            + entry_size
+            + len(self._entries)
+        )
         record_total = self._record_total + len(record_data)
         if manifest_size > _MAX_MANIFEST or record_total > _MAX_RECORD_TOTAL:
             raise ValueError("trace size limit exceeded")
-        if self._used + len(record_data) + (len(image_data) if image_data is not None else 0) + manifest_size > self.max_bytes:
+        if (
+            self._used
+            + len(record_data)
+            + (len(image_data) if image_data is not None else 0)
+            + manifest_size
+            > self.max_bytes
+        ):
             raise ValueError("append would exceed max_bytes")
         (self._temp / "records" / record_name).write_bytes(record_data)
         if image_data is not None:
             (self._temp / "rgb" / image_name).write_bytes(image_data)
         self._entries.append(entry)
+        self._size = size
         self._used += len(record_data) + (len(image_data) if image_data is not None else 0)
         self._record_total = record_total
         self._manifest_items_size += entry_size
@@ -292,10 +378,7 @@ class Recorder:
         if self._closed:
             return
         try:
-            manifest = json.dumps(
-                {"version": 1, "metadata_sha256": hashlib.sha256(self._metadata_data).hexdigest(), "entries": self._entries},
-                separators=(",", ":"),
-            ).encode()
+            manifest = self._manifest_bytes(self._size, self._entries)
             if len(manifest) > _MAX_MANIFEST:
                 raise ValueError("manifest exceeds size limit")
             if self._used + len(manifest) > self.max_bytes:
@@ -332,12 +415,14 @@ def metadata(path: Path) -> dict:
 def frames(path: Path) -> Iterator[tuple[dict, np.ndarray | None]]:
     """Yield records in append order after validating the complete trace."""
     root = Path(path)
-    _, entries = _load(root)
+    _, entries, size = _load(root)
     for index, (record, digest) in enumerate(entries):
         image = None
         if digest is not None:
-            with Image.open(io.BytesIO(_image_bytes(root, index, digest))) as source:
-                image = np.asarray(source.convert("RGB"), dtype=np.uint8).copy()
+            data = _image_bytes(root, index, digest)
+            _png_size(data, size)
+            with Image.open(io.BytesIO(data)) as source:
+                image = np.asarray(source).copy()
         yield record, image
 
 
@@ -348,7 +433,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     try:
-        meta, contents = _load(args.path)
+        meta, contents, _ = _load(args.path)
         print(json.dumps(meta, ensure_ascii=False, indent=2))
         if args.index < 0 or args.index >= len(contents):
             raise ValueError("record index out of range")

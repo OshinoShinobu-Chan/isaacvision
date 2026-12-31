@@ -4,8 +4,13 @@ scratch/
 # 运行、训练等产生的中间结果，不纳入版本管理
 runs/
 
+# 本机的游戏安装路径和运行参数
+/isaacvision.local.toml
+
 # Python / uv 环境与缓存
 .venv/
+.pytest_cache/
+.ruff_cache/
 __pycache__/
 *.pyc
 

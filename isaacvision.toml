@@ -1,0 +1,48 @@
+# 仓库默认值。只需把要覆盖的项连同节名写到 isaacvision.local.toml。
+# 相对路径以声明它的 TOML 所在目录为准。命令名从 PATH 查找。
+[paths]
+game_dir = "runs/game"                       # 包含 isaac-ng.exe 的完整游戏目录
+luasocket = "runs/deps/socket/core.dll"      # 构建输出，也是启动时的输入
+wine = "wine"                                # Wine 或 ARM64 启动脚本
+wineserver = ""                              # 留空：同目录 wineserver 或启动脚本的 --wineserver
+xvfb = "Xvfb"
+temp_dir = "/tmp/opencode"                   # 隔离实例的临时根目录
+action_report = "runs/diagnostics/actions-{width}x{height}.json" # 文件名可包含宽高
+build_dir = "/tmp/opencode/isaacvision/luasocket"
+toolchain_bin = ""                           # 留空：下载已锁定的 ARM64 llvm-mingw
+# 以下三项仅用于 tools/wine-arm64，留空使用启动脚本旁的标准目录。
+box64 = ""
+wine_home = ""
+x86_lib_dir = ""
+
+[display]
+width = 854                                  # 游戏客户区和 RGB 观测同步，无缩放
+height = 480
+max_render_scale = 1                         # 游戏内部 MaxRenderScale
+vsync = false
+xvfb_min_width = 1024                        # 虚拟屏幕自动扩展以容纳客户区和窗口边框
+xvfb_min_height = 768
+xvfb_margin = 64
+
+[runtime]
+control = "mod"                              # mod 或 keyboard
+software_rendering = true
+lp_num_threads = 6                           # Mesa 软件渲染线程数
+comparison_seed = 12345                      # 仅用于动作对照；每局的种子由 reset 指定
+
+# 单位均为秒，支持小数。启动和步进时限分别不超过 600 和 30 秒。
+[timeouts]
+startup = 150
+step = 15
+connect = 2                                  # Mod 连接与本地握手
+idle = 300                                   # 两次命令间的空闲上限
+display_start = 10
+wine_setup = 80
+x11 = 5
+guard_poll = 0.1
+poll = 0.25                                  # 启动与显示服务检查间隔
+menu_interval = 0.45                         # 启动时等待游戏进入单人局
+menu_hold = 0.12
+stop = 3
+wineserver = 10
+build = 120

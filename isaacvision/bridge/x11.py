@@ -10,11 +10,9 @@ from functools import wraps
 import numpy as np
 from Xlib.error import ConnectionClosedError
 
+from ..config import Timeouts, validate_size
 from .actions import validate_mask
 
-
-WIDTH = 854
-HEIGHT = 480
 _KEYSYMS = (ord("w"), ord("a"), ord("s"), ord("d"), 0xFF52, 0xFF51, 0xFF54, 0xFF53)
 
 
@@ -57,17 +55,19 @@ def _title(window, xerror):
 
 def _bounded(method):
     """Bound the outermost X operation, including any nested focus checks."""
+
     @wraps(method)
     def bound(self, *args, **kwargs):
         if not self._deadline or self._busy:
             return method(self, *args, **kwargs)
         self._busy = True
-        self._deadline(5)
+        self._deadline(self.timeouts.x11)
         try:
             return method(self, *args, **kwargs)
         finally:
-            self._deadline(300)
+            self._deadline(self.timeouts.idle)
             self._busy = False
+
     return bound
 
 
@@ -82,17 +82,25 @@ class GameWindow:
     Attributes:
         display (str): Independent local X display name used for this connection.
         xid (int): X window ID supplied by the caller.
-        width (int): Required client-area width, fixed at 854 pixels.
-        height (int): Required client-area height, fixed at 480 pixels.
+        width (int): Required client-area width in pixels.
+        height (int): Required client-area height in pixels.
+        timeouts (Timeouts): X operation, idle and guard deadlines for this instance.
         interrupted (threading.Event): Set after the idle keyboard guard has
             invalidated the window and attempted to release all held keys.
     """
 
-    width = WIDTH
-    height = HEIGHT
-
-    def __init__(self, display: str, xid: int, *, deadline=None):
+    def __init__(
+        self,
+        display: str,
+        xid: int,
+        *,
+        size: tuple[int, int],
+        timeouts: Timeouts,
+        deadline=None,
+    ):
         _require_local_display(display)
+        self.width, self.height = validate_size(*size)
+        self.timeouts = timeouts
         self._deadline, self._busy = deadline, False
         X, display_module, xtest, error = _xlib()
         try:
@@ -144,11 +152,15 @@ class GameWindow:
             poll.register(monitor, select.POLLIN)
             try:
                 while not self._done.is_set():
-                    for fd, _ in poll.poll(100):
+                    for fd, _ in poll.poll(max(1, round(self.timeouts.guard_poll * 1000))):
                         if fd == conn.fileno():
                             raise ConnectionError("game socket disconnected")
                     while monitor.pending_events():
-                        if monitor.next_event().type in (X.FocusOut, X.UnmapNotify, X.DestroyNotify):
+                        if monitor.next_event().type in (
+                            X.FocusOut,
+                            X.UnmapNotify,
+                            X.DestroyNotify,
+                        ):
                             raise OSError("foreground game lost")
             except self._errors as exc:
                 with self._lock:
@@ -208,7 +220,10 @@ class GameWindow:
             return focus == self.xid
         if focus.id != self.xid:
             outer = self._window.query_tree().parent
-            if focus.id == outer.id and "binding of isaac" in _title(outer, self._xerror).casefold():
+            if (
+                focus.id == outer.id
+                and "binding of isaac" in _title(outer, self._xerror).casefold()
+            ):
                 return True
         current = focus
         for _ in range(64):
@@ -235,7 +250,10 @@ class GameWindow:
             if attributes.map_state != self._X.IsViewable:
                 self._fail("game window is not visible")
             if (geometry.width, geometry.height) != (self.width, self.height):
-                self._fail("game window client size is not 854x480")
+                self._fail(
+                    f"game window {geometry.width}x{geometry.height} does not match "
+                    f"requested size {self.width}x{self.height}"
+                )
             if not self._focused():
                 self._fail("game window does not have focus")
         except self._errors as exc:
@@ -248,23 +266,30 @@ class GameWindow:
         """Capture the bound client area and return a copied uint8 RGB image."""
         self.check()
         try:
-            image = self._window.get_image(0, 0, self.width, self.height, self._X.ZPixmap, 0xFFFFFFFF)
+            image = self._window.get_image(
+                0, 0, self.width, self.height, self._X.ZPixmap, 0xFFFFFFFF
+            )
             self._display.sync()
             self.check()
             screen = self._display.screen()
             depth = self._window.get_geometry().depth
             visual_info = next(v for v in screen.allowed_depths if v.depth == depth).visuals
-            visual = next(v for v in visual_info if v.visual_id == self._window.get_attributes().visual)
+            visual = next(
+                v for v in visual_info if v.visual_id == self._window.get_attributes().visual
+            )
             data = image.data
             setup = self._display.display.info
             pixmap_format = next(v for v in setup.pixmap_formats if v.depth == depth)
             bits_per_pixel = pixmap_format.bits_per_pixel
             scanline_pad = pixmap_format.scanline_pad
-            stride = ((self.width * bits_per_pixel + scanline_pad - 1) // scanline_pad) * (scanline_pad // 8)
+            stride = ((self.width * bits_per_pixel + scanline_pad - 1) // scanline_pad) * (
+                scanline_pad // 8
+            )
             if (
                 depth != 24
                 or visual.visual_class != self._X.TrueColor
-                or (visual.red_mask, visual.green_mask, visual.blue_mask) != (0xFF0000, 0x00FF00, 0x0000FF)
+                or (visual.red_mask, visual.green_mask, visual.blue_mask)
+                != (0xFF0000, 0x00FF00, 0x0000FF)
                 or bits_per_pixel != 32
                 or scanline_pad != 32
                 or setup.image_byte_order != self._X.LSBFirst
@@ -320,7 +345,7 @@ class GameWindow:
             return
         self._done.set()
         if self._guard:
-            self._guard.join(timeout=2)
+            self._guard.join(timeout=self.timeouts.stop)
         failure = None
         try:
             self._release_keys()
@@ -339,9 +364,10 @@ class GameWindow:
             raise failure
 
 
-def find_game(display: str) -> int | None:
-    """Find a unique visible 854x480 window whose title names the game."""
+def find_game(display: str, *, size: tuple[int, int]) -> int | None:
+    """Find a unique visible window of the requested size whose title names the game."""
     _require_local_display(display)
+    width, height = validate_size(*size)
     X, display_module, _, error = _xlib()
     connection = display_module.Display(display)
     try:
@@ -355,15 +381,17 @@ def find_game(display: str) -> int | None:
                 if window.get_attributes().map_state != X.IsViewable:
                     continue
                 geometry = window.get_geometry()
-                if (geometry.width, geometry.height) == (WIDTH, HEIGHT):
+                if (geometry.width, geometry.height) == (width, height):
                     matches.append(window.id)
                 else:
                     # Wine's titled top-level includes the non-client frame;
                     # OpenGL presents to its unnamed X11 child.
                     for child in window.query_tree().children:
                         client = child.get_geometry()
-                        if ((client.width, client.height) == (WIDTH, HEIGHT)
-                                and child.get_attributes().map_state == X.IsViewable):
+                        if (client.width, client.height) == (
+                            width,
+                            height,
+                        ) and child.get_attributes().map_state == X.IsViewable:
                             matches.append(child.id)
             except (OSError, error.XError):
                 continue

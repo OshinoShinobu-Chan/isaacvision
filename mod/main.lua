@@ -4,6 +4,9 @@ local socket = require("socket.core")
 local port = assert(tonumber(os.getenv("ISAAC_RL_PORT")))
 local instance = assert(os.getenv("IV_INSTANCE"))
 local mode = os.getenv("IV_CONTROL")
+local connect_timeout = assert(tonumber(os.getenv("IV_CONNECT_TIMEOUT")))
+local idle_timeout = assert(tonumber(os.getenv("IV_IDLE_TIMEOUT")))
+assert(connect_timeout > 0 and idle_timeout > 0)
 assert(port >= 1 and port <= 65535 and instance:match("^%x+$") and #instance == 32)
 assert(mode == "mod" or mode == "keyboard")
 local prefix = "IV1|" .. instance .. "|"
@@ -15,12 +18,14 @@ local started, resetting, stopped = false, false, false
 local run, present, step = 0, 0, 0
 local mask, previous, seen, received = 0, 0, 0, 0
 local source_tick, interim_seen, interim_received = 0, 0, 0
+local input_tick, pressed_seen, pressed_received = 0, 0, 0
 -- J835 FUN_00741880, FUN_00741b00: L,R,U,D and shooting L,R,U,D.
 local bits = {[0]=2, 8, 1, 4, 32, 128, 16, 64}
 
 local function clear()
     mask, previous, seen, received, pending = 0, 0, 0, 0, nil
     source_tick, interim_seen, interim_received = 0, 0, 0
+    input_tick, pressed_seen, pressed_received = 0, 0, 0
 end
 
 local function stop(reason)
@@ -66,6 +71,7 @@ local function command(only_reset)
     end
     previous, mask, seen, received, step = mask, code, 0, 0, step + 1
     interim_seen, interim_received = 0, 0
+    input_tick, pressed_seen, pressed_received = 0, 0, 0
 end
 
 local function on_start(continued)
@@ -95,11 +101,10 @@ local function on_update()
     local player = Isaac.GetPlayer(0)
     if not tcp then
         tcp = assert(socket.tcp())
-        tcp:settimeout(2)
+        tcp:settimeout(connect_timeout)
         if not tcp:connect("127.0.0.1", port) then stop(); return end
-        -- The coordinator can be starting additional Wine instances.
-        tcp:settimeout(300, "t")
-        tcp:settimeout(300, "b")
+        tcp:settimeout(idle_timeout, "t")
+        tcp:settimeout(idle_timeout, "b")
         tcp:setoption("tcp-nodelay", true)
         if send("READY|" .. run .. "|" .. mode) then command(true) end
         return
@@ -112,7 +117,8 @@ local function on_update()
         player:GetPlayerType(), level:GetStage(), level:GetCurrentRoomIndex(),
         p.X, p.Y, v.X, v.Y, player:GetHearts(), player:GetSoulHearts(),
         player:GetFireDirection(), game:GetRoom():IsClear() and 1 or 0,
-        player:AreControlsEnabled() and 1 or 0, seen, received, interim_seen, interim_received
+        player:AreControlsEnabled() and 1 or 0, seen, received, interim_seen, interim_received,
+        input_tick, pressed_seen, pressed_received
     }, "|")}
 end
 
@@ -136,7 +142,12 @@ local function on_input(entity, hook, button)
     -- The interpolated pass (FUN_006d0400) queries the same buttons before
     -- advancing the tick. Wine has already polled input for that pass. Keep
     -- its old value and verify it separately from the new logical update.
-    local interim = game:GetFrameCount() == source_tick
+    local tick = game:GetFrameCount()
+    local interim = tick == source_tick
+    if not interim and (hook == 2 or hook == 0) then
+        if input_tick ~= 0 and input_tick ~= tick then stop("mixed_tick"); return end
+        input_tick = tick
+    end
     local down = ((interim and previous or mask) & bit) ~= 0
     if hook == 2 then
         -- Count only value queries made by the engine, never issue an input
@@ -149,9 +160,20 @@ local function on_input(entity, hook, button)
         if down then r = r | bit end
         if interim then interim_seen, interim_received = q, r else seen, received = q, r end
         if mode == "mod" then return down and 1 or 0 end
-    elseif mode == "mod" then
-        if hook == 0 then return down end
-        if hook == 1 then return not interim and down and (previous & bit) == 0 end
+    elseif hook == 0 then
+        -- Record pressed queries only when issued by the engine; J835
+        -- FUN_008b10b0 and Input.IsActionPressed share FUN_0096a520.
+        if not interim then
+            if mode == "keyboard" then down = Input.IsActionPressed(button, player.ControllerIndex) end
+            if (pressed_seen & bit) ~= 0 and ((pressed_received & bit) ~= 0) ~= down then
+                stop("mixed_pressed"); return
+            end
+            pressed_seen = pressed_seen | bit
+            if down then pressed_received = pressed_received | bit end
+        end
+        if mode == "mod" then return down end
+    elseif mode == "mod" and hook == 1 then
+        return not interim and down and (previous & bit) == 0
     end
 end
 

@@ -8,7 +8,12 @@ from unittest.mock import patch
 
 import numpy as np
 
-from isaacvision import x11
+from isaacvision.bridge import x11
+from isaacvision.config import DEFAULT_CONFIG, load_config
+
+TIMEOUTS = load_config(DEFAULT_CONFIG).timeouts
+XVFB = shutil.which(load_config().paths.xvfb)
+DEFAULT_SIZE = (854, 480)
 
 
 class FakeX:
@@ -38,7 +43,7 @@ class FakeWindow:
         return type("Geometry", (), {"width": self.width, "height": self.height, "depth": 24})()
 
     def get_image(self, *args):
-        data = bytes((0x56, 0x34, 0x12, 0)) * (854 * 480)
+        data = bytes((0x56, 0x34, 0x12, 0)) * (self.width * self.height)
         return type("Image", (), {"data": data})()
 
     def query_tree(self):
@@ -53,12 +58,24 @@ class FakeDisplay:
         self.closed = False
         self.fail_keycode = None
         self.fail_release = False
-        info = type("Info", (), {
-            "image_byte_order": FakeX.LSBFirst,
-            "pixmap_formats": [type("Format", (), {
-                "depth": 24, "bits_per_pixel": 32, "scanline_pad": 32,
-            })()],
-        })()
+        info = type(
+            "Info",
+            (),
+            {
+                "image_byte_order": FakeX.LSBFirst,
+                "pixmap_formats": [
+                    type(
+                        "Format",
+                        (),
+                        {
+                            "depth": 24,
+                            "bits_per_pixel": 32,
+                            "scanline_pad": 32,
+                        },
+                    )()
+                ],
+            },
+        )()
         self.display = type("ProtocolDisplay", (), {"info": info})()
 
     def create_resource_object(self, kind, xid):
@@ -98,16 +115,28 @@ class X11UnitTests(unittest.TestCase):
                 display.events.append((event, keycode))
 
         self.patches = [
-            patch.object(x11, "_xlib", return_value=(
-                FakeX, type("DM", (), {"Display": staticmethod(lambda name: self.connection)}),
-                FakeXTest, type("Errors", (), {"XError": FakeXError}),
-            )),
-            patch.object(x11, "validate_mask", side_effect=lambda mask: mask if mask in (0, 1, 2, 3) else (_ for _ in ()).throw(ValueError("bad mask"))),
+            patch.object(
+                x11,
+                "_xlib",
+                return_value=(
+                    FakeX,
+                    type("DM", (), {"Display": staticmethod(lambda name: self.connection)}),
+                    FakeXTest,
+                    type("Errors", (), {"XError": FakeXError}),
+                ),
+            ),
+            patch.object(
+                x11,
+                "validate_mask",
+                side_effect=lambda mask: (
+                    mask if mask in (0, 1, 2, 3) else (_ for _ in ()).throw(ValueError("bad mask"))
+                ),
+            ),
         ]
         for item in self.patches:
             item.start()
         self.addCleanup(self._stop_patches)
-        self.window = x11.GameWindow(":91", 10)
+        self.window = x11.GameWindow(":91", 10, size=DEFAULT_SIZE, timeouts=TIMEOUTS)
 
     def _stop_patches(self):
         for item in reversed(self.patches):
@@ -117,13 +146,21 @@ class X11UnitTests(unittest.TestCase):
         self.window.apply(1)
         self.window.apply(1)
         self.window.apply(3)
-        self.assertEqual(self.connection.events, [
-            (FakeX.KeyPress, ord("w")), (FakeX.KeyPress, ord("a")),
-        ])
+        self.assertEqual(
+            self.connection.events,
+            [
+                (FakeX.KeyPress, ord("w")),
+                (FakeX.KeyPress, ord("a")),
+            ],
+        )
         self.window.apply(0)
-        self.assertEqual(self.connection.events[-2:], [
-            (FakeX.KeyRelease, ord("a")), (FakeX.KeyRelease, ord("w")),
-        ])
+        self.assertEqual(
+            self.connection.events[-2:],
+            [
+                (FakeX.KeyRelease, ord("a")),
+                (FakeX.KeyRelease, ord("w")),
+            ],
+        )
 
     def test_invalid_mask_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -172,25 +209,57 @@ class X11UnitTests(unittest.TestCase):
             self.window.apply(0)
 
     def test_read_rgb_uses_bgrx_buffer(self):
-        visual = type("Visual", (), {
-            "visual_id": 7, "visual_class": FakeX.TrueColor,
-            "red_mask": 0xFF0000, "green_mask": 0x00FF00, "blue_mask": 0x0000FF,
-        })()
-        screen = type("Screen", (), {
-            "allowed_depths": [type("Depth", (), {"depth": 24, "visuals": [visual]})()],
-        })()
+        visual = type(
+            "Visual",
+            (),
+            {
+                "visual_id": 7,
+                "visual_class": FakeX.TrueColor,
+                "red_mask": 0xFF0000,
+                "green_mask": 0x00FF00,
+                "blue_mask": 0x0000FF,
+            },
+        )()
+        screen = type(
+            "Screen",
+            (),
+            {
+                "allowed_depths": [type("Depth", (), {"depth": 24, "visuals": [visual]})()],
+            },
+        )()
         self.connection.screen = lambda: screen
         pixels = self.window.read_rgb()
         self.assertEqual(pixels.shape, (480, 854, 3))
         self.assertEqual(pixels.dtype, np.uint8)
         self.assertEqual(tuple(pixels[0, 0]), (0x12, 0x34, 0x56))
 
+    def test_size_mismatch_rejects_and_releases_keys(self):
+        self.window.apply(1)
+        self.connection.window.width -= 1
+        with self.assertRaisesRegex(OSError, "requested size"):
+            self.window.check()
+        self.assertEqual(self.connection.events[-1], (FakeX.KeyRelease, ord("w")))
+
+    def test_mid_capture_size_change_rejects_and_releases_keys(self):
+        self.window.apply(1)
+        original = self.connection.window.get_image
+
+        def change_size(*args):
+            image = original(*args)
+            self.connection.window.width -= 1
+            return image
+
+        with patch.object(self.connection.window, "get_image", side_effect=change_size):
+            with self.assertRaisesRegex(OSError, "requested size"):
+                self.window.read_rgb()
+        self.assertEqual(self.connection.events[-1], (FakeX.KeyRelease, ord("w")))
+
     def test_nonlocal_display_is_rejected(self):
         with self.assertRaises(ValueError):
             x11._require_local_display("remotehost:91")
 
 
-@unittest.skipUnless(shutil.which("Xvfb"), "Xvfb is not installed")
+@unittest.skipUnless(XVFB, "configured Xvfb is not installed")
 @unittest.skipUnless(__import__("importlib").util.find_spec("Xlib"), "python-xlib is not installed")
 class XvfbEndToEndTests(unittest.TestCase):
     def setUp(self):
@@ -199,8 +268,10 @@ class XvfbEndToEndTests(unittest.TestCase):
 
         read_fd, write_fd = os.pipe()
         self.process = subprocess.Popen(
-            [shutil.which("Xvfb"), "-displayfd", str(write_fd), "-screen", "0", "1024x768x24", "-nolisten", "tcp"],
-            pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [XVFB, "-displayfd", str(write_fd), "-screen", "0", "1024x768x24", "-nolisten", "tcp"],
+            pass_fds=(write_fd,),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         os.close(write_fd)
         try:
@@ -214,13 +285,20 @@ class XvfbEndToEndTests(unittest.TestCase):
         self.connection = display.Display(self.display_name)
         self.root = self.connection.screen().root
         self.window = self.root.create_window(
-            0, 0, 854, 480, 0, Xlib.X.CopyFromParent, Xlib.X.InputOutput,
-            Xlib.X.CopyFromParent, background_pixel=0,
+            0,
+            0,
+            853,
+            479,
+            0,
+            Xlib.X.CopyFromParent,
+            Xlib.X.InputOutput,
+            Xlib.X.CopyFromParent,
+            background_pixel=0,
         )
         self.window.set_wm_name("Test - Binding of Isaac")
         self.window.map()
         gc = self.window.create_gc(foreground=0x123456)
-        self.window.fill_rectangle(gc, 0, 0, 854, 480)
+        self.window.fill_rectangle(gc, 0, 0, 853, 479)
         self.connection.set_input_focus(self.window, Xlib.X.RevertToParent, Xlib.X.CurrentTime)
         self.connection.sync()
 
@@ -237,10 +315,10 @@ class XvfbEndToEndTests(unittest.TestCase):
 
     def test_discovery_capture_and_xtest_input(self):
         xid = self.window.id
-        self.assertEqual(x11.find_game(self.display_name), xid)
-        game = x11.GameWindow(self.display_name, xid)
+        self.assertEqual(x11.find_game(self.display_name, size=(853, 479)), xid)
+        game = x11.GameWindow(self.display_name, xid, size=(853, 479), timeouts=TIMEOUTS)
         image = game.read_rgb()
-        self.assertEqual(image.shape, (480, 854, 3))
+        self.assertEqual(image.shape, (479, 853, 3))
         self.assertEqual(tuple(image[0, 0]), (0x12, 0x34, 0x56))
         game.apply(1)
         game.release()
@@ -248,7 +326,8 @@ class XvfbEndToEndTests(unittest.TestCase):
 
     def test_idle_focus_loss_and_restore_cannot_resume_a_held_key(self):
         from Xlib import X
-        game = x11.GameWindow(self.display_name, self.window.id)
+
+        game = x11.GameWindow(self.display_name, self.window.id, size=(853, 479), timeouts=TIMEOUTS)
         a, b = socket.socketpair()
         with a, b:
             try:
@@ -268,13 +347,22 @@ class XvfbEndToEndTests(unittest.TestCase):
     def test_decorated_wine_window_binds_to_inner_drawable(self):
         from Xlib import X
 
-        self.window.configure(width=862, height=514)
-        child = self.window.create_window(4, 30, 854, 480, 0, X.CopyFromParent, X.InputOutput,
-                                          X.CopyFromParent, background_pixel=0x112233)
+        self.window.configure(width=861, height=513)
+        child = self.window.create_window(
+            4,
+            30,
+            853,
+            479,
+            0,
+            X.CopyFromParent,
+            X.InputOutput,
+            X.CopyFromParent,
+            background_pixel=0x112233,
+        )
         child.map()
         self.connection.sync()
-        self.assertEqual(x11.find_game(self.display_name), child.id)
-        game = x11.GameWindow(self.display_name, child.id)
+        self.assertEqual(x11.find_game(self.display_name, size=(853, 479)), child.id)
+        game = x11.GameWindow(self.display_name, child.id, size=(853, 479), timeouts=TIMEOUTS)
         try:
             self.assertEqual(tuple(game.read_rgb()[0, 0]), (17, 34, 51))
         finally:

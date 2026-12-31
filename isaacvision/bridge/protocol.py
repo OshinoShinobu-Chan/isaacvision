@@ -4,7 +4,6 @@ import math
 import socket
 from time import monotonic
 
-
 _ALPHABET = "ABCDEFGHJKLMNPQRSTWXYZ01234V6789"
 
 
@@ -47,19 +46,40 @@ def read_packet(conn: socket.socket, instance: str, timeout: float) -> list[str]
     return parts[2:]
 
 
-_FIELDS = (
-    "run", "step", "tick", "seed", "character", "stage", "room",
-    "x", "y", "vx", "vy", "red_hearts", "soul_hearts", "fire_direction",
-    "clear", "controls", "queried", "received", "interim_queried", "interim_received", "present",
+FRAME_FIELDS = (
+    "run",
+    "step",
+    "tick",
+    "seed",
+    "character",
+    "stage",
+    "room",
+    "x",
+    "y",
+    "vx",
+    "vy",
+    "red_hearts",
+    "soul_hearts",
+    "fire_direction",
+    "clear",
+    "controls",
+    "queried",
+    "received",
+    "interim_queried",
+    "interim_received",
+    "input_tick",
+    "pressed_queried",
+    "pressed_received",
+    "present",
 )
 
 
 def decode_frame(parts: list[str], expected_seed: str) -> dict:
     """Reject ambiguous field counts, non-finite positions and foreign starts."""
-    if len(parts) != len(_FIELDS) + 1 or parts[0] != "FRAME":
+    if len(parts) != len(FRAME_FIELDS) + 1 or parts[0] != "FRAME":
         raise ValueError("expected a single IV1 frame")
     out = {}
-    for key, raw in zip(_FIELDS, parts[1:], strict=True):
+    for key, raw in zip(FRAME_FIELDS, parts[1:], strict=True):
         if key == "seed":
             if raw != expected_seed:
                 raise ValueError(f"requested {expected_seed}, game started {raw!r}")
@@ -76,9 +96,16 @@ def decode_frame(parts: list[str], expected_seed: str) -> dict:
             if number < 0 and key not in ("room", "fire_direction"):
                 raise ValueError(f"negative {key}")
             out[key] = number
-    if (min(out["run"], out["tick"], out["present"]) <= 0
-            or out["controls"] not in (0, 1) or out["clear"] not in (0, 1)
-            or out["queried"] > 255 or out["received"] & ~out["queried"]
-            or out["interim_queried"] > 255 or out["interim_received"] & ~out["interim_queried"]):
+    if (
+        min(out["run"], out["tick"], out["present"]) <= 0
+        or out["controls"] not in (0, 1)
+        or out["clear"] not in (0, 1)
+        or out["queried"] > 255
+        or out["received"] & ~out["queried"]
+        or out["interim_queried"] > 255
+        or out["interim_received"] & ~out["interim_queried"]
+        or out["pressed_queried"] > 255
+        or out["pressed_received"] & ~out["pressed_queried"]
+    ):
         raise ValueError("invalid frame counters or button evidence")
     return out
