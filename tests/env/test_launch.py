@@ -88,6 +88,7 @@ class LaunchTests(unittest.TestCase):
             "WindowHeight=720",
             "MaxRenderScale=2",
             "VSync=1",
+            "MouseControl=0",
             "Fullscreen=0",
             "SteamCloud=0",
         ):
@@ -98,17 +99,26 @@ class LaunchTests(unittest.TestCase):
         path = root / "config.toml"
         path.write_text(
             '[paths]\nbox64="bin/box64"\nwine_home="wine"\nx86_lib_dir="libs"\n'
+            "[display]\npause_renders=19\n"
             '[runtime]\ncontrol="keyboard"\nsoftware_rendering=false\nlp_num_threads=4\n'
             "[timeouts]\nconnect=1.5\nidle=125\n"
         )
-        with patch.dict(os.environ, DISPLAY=":25", LP_NUM_THREADS="99", LIBGL_ALWAYS_SOFTWARE="1"):
+        with patch.dict(
+            os.environ,
+            DISPLAY=":25",
+            LP_NUM_THREADS="99",
+            LIBGL_ALWAYS_SOFTWARE="1",
+            IV_COMPARISON="1",
+        ):
             env = launch._environment(load_config(path), root, ":27", "f" * 32, 5678, False)
             self.assertEqual(os.environ["DISPLAY"], ":25")
             self.assertEqual(os.environ["LP_NUM_THREADS"], "99")
         self.assertEqual(env["IV_CONTROL"], "keyboard")
+        self.assertEqual(env["IV_COMPARISON"], "0")
         self.assertEqual(env["DISPLAY"], ":27")
         self.assertEqual(env["IV_CONNECT_TIMEOUT"], "1.5")
         self.assertEqual(env["IV_IDLE_TIMEOUT"], "125")
+        self.assertEqual(env["IV_PAUSE_RENDERS"], "19")
         self.assertEqual(env["LP_NUM_THREADS"], "4")
         self.assertEqual(env["LIBGL_ALWAYS_SOFTWARE"], "0")
         self.assertEqual(env["IV_BOX64"], str(root / "bin/box64"))

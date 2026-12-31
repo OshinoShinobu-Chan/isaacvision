@@ -5,14 +5,14 @@ from __future__ import annotations
 import re
 import select
 import socket
-from time import monotonic_ns
+from time import monotonic, monotonic_ns
 from typing import TYPE_CHECKING
 
 import gymnasium as gym
 import numpy as np
 
-from ..bridge.actions import validate_mask
-from ..bridge.protocol import decode_frame, game_seed, read_packet
+from ..bridge.actions import ESC, validate_mask
+from ..bridge.protocol import check_step, decode_frame, game_seed, held_mask, read_packet
 from ..config import validate_size
 
 if TYPE_CHECKING:
@@ -21,13 +21,15 @@ if TYPE_CHECKING:
 
 
 class IsaacEnv(gym.Env):
-    """Drive a single local J835 game, one input per logical update.
+    """Drive a single local J835 game, with explicit pause and resume steps.
 
     Notes:
         The caller owns the game process and the optional diagnostic recorder.
         This environment owns the accepted socket and bound window. Calls must
         be serialized. Only the action comparison may try unverified candidates.
         A lost or interrupted session requires closing and starting a fresh one.
+        Esc toggles the native menu. While paused, only Esc, observation,
+        reset and shutdown are available. Resume advances one neutral update.
         Rewards are zero. A terminal or interrupted step with no new RGB
         returns the last frame with ``valid=False`` and never records it twice.
 
@@ -37,7 +39,7 @@ class IsaacEnv(gym.Env):
         isolation (dict): Local display, listener port and private prefix identifier
             set by the launcher. Empty for an externally supplied test transport.
         allowed (frozenset[int]): Masks approved for this session by the launcher.
-        action_space (gym.spaces.Discrete): Eight-bit encoding; ``allowed`` restricts it.
+        action_space (gym.spaces.Discrete): 13-bit encoding; ``allowed`` restricts it.
         observation_space (gym.spaces.Box): Native (height, width, 3) uint8 RGB.
     """
 
@@ -50,6 +52,8 @@ class IsaacEnv(gym.Env):
         control: str,
         allowed,
         timeout: float,
+        pause_renders: int,
+        comparison: bool = False,
         recorder: Recorder | None = None,
     ):
         super().__init__()
@@ -57,11 +61,15 @@ class IsaacEnv(gym.Env):
             raise ValueError("invalid instance or controller")
         if type(timeout) not in (int, float) or not 0 < timeout <= 30:
             raise ValueError("invalid timeout")
+        if type(pause_renders) is not int or not 2 <= pause_renders <= 120:
+            raise ValueError("invalid pause render count")
+        self._pause_renders = pause_renders
+        self._comparison = comparison is True
         width, height = validate_size(window.width, window.height)
         self.instance, self.control = instance, control
         self.isolation = {}
         self.allowed = frozenset(map(validate_mask, allowed))
-        self.action_space = gym.spaces.Discrete(256)
+        self.action_space = gym.spaces.Discrete(ESC << 1)
         self.observation_space = gym.spaces.Box(0, 255, (height, width, 3), dtype=np.uint8)
         self._window, self._conn, self._timeout = window, conn, timeout
         self._recorder = recorder
@@ -111,7 +119,12 @@ class IsaacEnv(gym.Env):
     def reset(self, *, seed=None, options=None):
         if self._closed:
             raise RuntimeError("start a fresh authorized session")
-        if options:
+        if options and not (
+            self._comparison
+            and type(options) is dict
+            and options.keys() == {"comparison_items"}
+            and options["comparison_items"] is True
+        ):
             raise ValueError("no reset options; use a J835 numeric seed")
         requested = game_seed(seed) if seed is not None else None
         super().reset(seed=seed)
@@ -130,7 +143,7 @@ class IsaacEnv(gym.Env):
                 if self._run <= 0:
                     raise ValueError("invalid initial run")
             self._image = self._state = None
-            self._send("RESET " + requested)
+            self._send(("RESET_ITEMS " if options else "RESET ") + requested)
             state = decode_frame(self._read(), requested)
             if (
                 state["run"] != self._run + 1
@@ -141,11 +154,16 @@ class IsaacEnv(gym.Env):
                 or state["interim_queried"]
                 or state["input_tick"]
                 or state["pressed_queried"]
+                or state["triggered_queried"]
+                or state["buttons"]
+                or state["held_shoot"]
+                or state["frozen_renders"]
+                or state["paused"]
                 or state["character"] != 0
             ):
                 raise ValueError("reset did not yield a clean new run")
             self._run, self._ended = state["run"], False
-            info = dict(kind="reset", seed=requested, **self._identity())
+            info = dict(kind="reset", seed=requested, paused=False, **self._identity())
             return self._capture(state, info), info
         except (OSError, ValueError, RuntimeError) as exc:
             try:
@@ -173,6 +191,21 @@ class IsaacEnv(gym.Env):
             raise RuntimeError("no current state")
         return self._state.copy()
 
+    def _escape(self, old, info):
+        """Release Esc only after J835 observes the edge; share one response deadline."""
+        deadline = monotonic() + self._timeout
+        reply = self._read()
+        expected = ["ESC", str(self._run), str(old["step"] + 1), str(old["tick"])]
+        if len(reply) != 5 or reply[:4] != expected:
+            raise ValueError("missing or stale Esc acknowledgement")
+        present = int(reply[4])
+        if not old["present"] < present < 2**31 or str(present) != reply[4]:
+            raise ValueError("invalid Esc render sequence")
+        info.update(escape_present=present, transition="resume" if old["paused"] else "pause")
+        self._window.release()
+        self._send(f"RELEASE {old['step'] + 1}")
+        return read_packet(self._conn, self.instance, deadline - monotonic())
+
     def step(self, action):
         old = self.get_state()
         if self._ended:
@@ -180,6 +213,8 @@ class IsaacEnv(gym.Env):
         mask = validate_mask(action)
         if mask not in self.allowed:
             raise ValueError("unverified action; run the action comparison first")
+        if old["paused"] and mask != ESC:
+            raise ValueError("game is paused; use Esc to resume or reset the episode")
         info = dict(
             kind="step",
             **self._identity(),
@@ -196,13 +231,14 @@ class IsaacEnv(gym.Env):
             self._window.check()
             if select.select([self._conn], [], [], 0)[0]:
                 raise ConnectionError("disconnected or unsolicited game response before step")
-            if self.control == "keyboard":
+            physical = self.control == "keyboard" or mask == ESC
+            if physical:
                 self._window.apply(mask)
                 info.update(dispatched=mask, dispatched_ns=monotonic_ns())
             self._send(f"STEP {old['step'] + 1} {mask}")
-            if self.control == "mod":
+            if not physical:
                 info.update(dispatched=mask, dispatched_ns=monotonic_ns())
-            reply = self._read()
+            reply = self._escape(old, info) if mask == ESC else self._read()
             info["response_ns"] = monotonic_ns()
             if reply[0] == "END":
                 if (
@@ -226,24 +262,18 @@ class IsaacEnv(gym.Env):
                 or state["character"] != old["character"]
             ):
                 raise ValueError("foreign or stale step")
-            dropped = state["tick"] - old["tick"] - 1
+            entering_pause = mask == ESC and not old["paused"]
+            dropped = state["tick"] - old["tick"] - int(not entering_pause)
             if dropped < 0 or state["present"] <= old["present"]:
                 raise ValueError("out-of-order update or render")
-            paired = (
-                dropped == 0
-                and state["input_tick"] == state["tick"]
-                and state["queried"] == state["interim_queried"] == 255
-                and bool(state["controls"])
-                and state["present"] == old["present"] + 2
-            )
-            valid = (
-                paired
-                and state["received"] == mask
-                and state["interim_received"] == old["received"]
-                and state["pressed_received"] == mask & state["pressed_queried"]
-            )
+            if mask == ESC:
+                after_edge = state["present"] - info["escape_present"]
+                if after_edge < (self._pause_renders if entering_pause else 1):
+                    raise ValueError("invalid Esc transition timing")
+            paired, valid = check_step(old, state, mask, self._pause_renders)
             info.update(
-                received=state["received"],
+                received=ESC if mask == ESC else held_mask(state),
+                paused=bool(state["paused"]),
                 paired=paired,
                 valid=valid,
                 dropped=dropped,

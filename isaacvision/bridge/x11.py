@@ -8,12 +8,30 @@ import threading
 from functools import wraps
 
 import numpy as np
+from Xlib import XK
 from Xlib.error import ConnectionClosedError
 
 from ..config import Timeouts, validate_size
 from .actions import validate_mask
 
-_KEYSYMS = (ord("w"), ord("a"), ord("s"), ord("d"), 0xFF52, 0xFF51, 0xFF54, 0xFF53)
+_KEYSYMS = tuple(
+    XK.string_to_keysym(name)
+    for name in (
+        "w",
+        "a",
+        "s",
+        "d",
+        "Up",
+        "Left",
+        "Down",
+        "Right",
+        "Control_L",
+        "space",
+        "q",
+        "e",
+        "Escape",
+    )
+)
 
 
 def _xlib():
@@ -111,6 +129,8 @@ class GameWindow:
             self._xerror = error.XError
             self._errors = (OSError, error.XError, ConnectionClosedError)
             self._keycodes = tuple(self._display.keysym_to_keycode(k) for k in _KEYSYMS)
+            if 0 in self._keycodes or len(set(self._keycodes)) != len(self._keycodes):
+                raise OSError("X11 keymap must have distinct keycodes for all action keys")
             self._held: set[int] = set()
             self._closed = False
             self._connection_closed = False
@@ -304,7 +324,7 @@ class GameWindow:
 
     @_bounded
     def apply(self, mask: int) -> None:
-        """Apply a valid directional mask, sending only changed key states."""
+        """Apply a valid keyboard mask, releasing old keys before pressing new ones."""
         if self._closed:
             raise OSError("game window is closed or invalid")
         mask = validate_mask(mask)

@@ -23,6 +23,7 @@ vsync = false
 xvfb_min_width = 1024                        # 虚拟屏幕自动扩展以容纳客户区和窗口边框
 xvfb_min_height = 768
 xvfb_margin = 64
+pause_renders = 24                          # 渲染回调数；原生暂停键确认后等待菜单展开
 
 [runtime]
 control = "mod"                              # mod 或 keyboard

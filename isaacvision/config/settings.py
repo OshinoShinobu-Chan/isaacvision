@@ -78,6 +78,7 @@ class Display:
         xvfb_min_width (int): Minimum display width, 1–4096 pixels.
         xvfb_min_height (int): Minimum display height, 1–4096 pixels.
         xvfb_margin (int): Extra space for window borders, 0–1024 pixels per dimension.
+        pause_renders (int): Render callbacks after native pause confirmation, 2–120.
     """
 
     width: int
@@ -87,6 +88,7 @@ class Display:
     xvfb_min_width: int
     xvfb_min_height: int
     xvfb_margin: int
+    pause_renders: int
 
     def __post_init__(self):
         validate_size(self.width, self.height)
@@ -94,6 +96,7 @@ class Display:
         _integer("display.xvfb_min_width", self.xvfb_min_width, 4096)
         _integer("display.xvfb_min_height", self.xvfb_min_height, 4096)
         _integer("display.xvfb_margin", self.xvfb_margin, 1024, 0)
+        _integer("display.pause_renders", self.pause_renders, 120, 2)
         if type(self.vsync) is not bool:
             raise ValueError("display.vsync must be a boolean")
 

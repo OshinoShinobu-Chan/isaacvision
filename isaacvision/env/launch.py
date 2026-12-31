@@ -299,7 +299,8 @@ def open_comparison(*, config: Config, control: str, authorized: bool):
     """Allow the two explicitly authorized diagnostic clients to test candidate masks."""
     if authorized is not True:
         raise PermissionError("action comparison requires local authorization")
-    return _session(replace(config, runtime=replace(config.runtime, control=control)), CANDIDATES)
+    cfg = replace(config, runtime=replace(config.runtime, control=control))
+    return _session(cfg, CANDIDATES, comparison=True)
 
 
 def _environment(config: Config, root: Path, name: str, instance: str, port: int, bootstrap: bool):
@@ -312,9 +313,11 @@ def _environment(config: Config, root: Path, name: str, instance: str, port: int
         IV_INSTANCE=instance,
         ISAAC_RL_PORT=str(port),
         IV_CONTROL=runtime.control,
+        IV_COMPARISON="0",
         IV_ISOLATED_BOOTSTRAP="1" if bootstrap else "0",
         IV_CONNECT_TIMEOUT=str(config.timeouts.connect),
         IV_IDLE_TIMEOUT=str(config.timeouts.idle),
+        IV_PAUSE_RENDERS=str(config.display.pause_renders),
         ALSOFT_DRIVERS="null",
         WINEDLLOVERRIDES="mscoree,mshtml=",
         LIBGL_ALWAYS_SOFTWARE=str(int(runtime.software_rendering)),
@@ -348,7 +351,7 @@ def _wine_commands(config: Config):
 
 
 @contextmanager
-def _session(config: Config, allowed, recorder=None):
+def _session(config: Config, allowed, recorder=None, *, comparison=False):
     binary, server = _wine_commands(config)
     paths, times = config.paths, config.timeouts
     control, size = config.runtime.control, config.display.size
@@ -374,6 +377,8 @@ def _session(config: Config, allowed, recorder=None):
         listener.listen(1)
         listener.settimeout(times.connect)
         env = _environment(config, root, name, instance, listener.getsockname()[1], bootstrap)
+        if comparison:
+            env["IV_COMPARISON"] = "1"
         log = stack.enter_context((root / "wine.log").open("wb"))
         deadline = monotonic() + times.startup
         stack.callback(_shutdown, server, env, times.wineserver)
@@ -409,8 +414,8 @@ def _session(config: Config, allowed, recorder=None):
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             window = GameWindow(name, xid, size=size, timeouts=times, deadline=display_limit)
             stack.callback(window.close)
-            if control == "keyboard":
-                window.watch(conn)
+            # J835 reads the device directly to dismiss the pause menu in both modes.
+            window.watch(conn)
             session = IsaacEnv(
                 window,
                 conn,
@@ -419,6 +424,8 @@ def _session(config: Config, allowed, recorder=None):
                 allowed=allowed,
                 recorder=recorder,
                 timeout=times.step,
+                pause_renders=config.display.pause_renders,
+                comparison=comparison,
             )
             session.isolation = dict(display=name, port=conn.getsockname()[1], prefix=root.name)
             stack.callback(session.close)

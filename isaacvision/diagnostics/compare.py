@@ -16,7 +16,14 @@ from ..bridge.actions import KEYS
 from ..bridge.protocol import game_seed
 from ..config import Config, load_config
 from ..env.launch import GAME_SHA, open_comparison
-from .verify import SCRIPTS, check_comparison, render_settings, source_hashes
+from .verify import (
+    ITEM_SCRIPTS,
+    MAX_REPORT_BYTES,
+    SCRIPTS,
+    check_comparison,
+    render_settings,
+    source_hashes,
+)
 
 
 def _run(config: Config, control, seed, authorized):
@@ -36,13 +43,17 @@ def _run(config: Config, control, seed, authorized):
     )
     episodes = []
     with open_comparison(config=config, control=control, authorized=authorized) as env:
-        for script in SCRIPTS:
-            _, start = env.reset(seed=seed)
+        for index, script in enumerate(SCRIPTS, 1):
+            options = {"comparison_items": True} if script in ITEM_SCRIPTS else None
+            _, start = env.reset(seed=seed, options=options)
             rows = []
             for mask in script:
                 _, _, terminated, truncated, info = env.step(mask)
                 if terminated or truncated or not info["valid"]:
-                    raise ValueError(f"{control}: {info.get('reason', 'invalid step')}")
+                    raise ValueError(
+                        f"{control} episode {index} step {len(rows) + 1} mask {mask}: "
+                        f"{info.get('reason', 'invalid step')}"
+                    )
                 rows.append(info)
             episodes.append(
                 dict(
@@ -60,8 +71,10 @@ def _run(config: Config, control, seed, authorized):
 def _publish(path, report):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8") as stream:
-        json.dump(report, stream, allow_nan=False)
+        json.dump(report, stream, allow_nan=False, separators=(",", ":"))
         stream.flush()
+        if os.fstat(stream.fileno()).st_size > MAX_REPORT_BYTES:
+            raise ValueError("comparison exceeds 4 MiB")
         os.link(stream.name, path)  # Never replace an existing report or symlink.
 
 

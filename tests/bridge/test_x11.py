@@ -7,8 +7,10 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from Xlib import XK
 
 from isaacvision.bridge import x11
+from isaacvision.bridge.actions import CANDIDATES, CTRL, ESC, SPACE, E, Q
 from isaacvision.config import DEFAULT_CONFIG, load_config
 
 TIMEOUTS = load_config(DEFAULT_CONFIG).timeouts
@@ -114,33 +116,20 @@ class X11UnitTests(unittest.TestCase):
                     raise FakeXError("injected key release failure")
                 display.events.append((event, keycode))
 
-        self.patches = [
-            patch.object(
-                x11,
-                "_xlib",
-                return_value=(
-                    FakeX,
-                    type("DM", (), {"Display": staticmethod(lambda name: self.connection)}),
-                    FakeXTest,
-                    type("Errors", (), {"XError": FakeXError}),
-                ),
+        xlib = patch.object(
+            x11,
+            "_xlib",
+            return_value=(
+                FakeX,
+                type("DM", (), {"Display": staticmethod(lambda name: self.connection)}),
+                FakeXTest,
+                type("Errors", (), {"XError": FakeXError}),
             ),
-            patch.object(
-                x11,
-                "validate_mask",
-                side_effect=lambda mask: (
-                    mask if mask in (0, 1, 2, 3) else (_ for _ in ()).throw(ValueError("bad mask"))
-                ),
-            ),
-        ]
-        for item in self.patches:
-            item.start()
-        self.addCleanup(self._stop_patches)
+        )
+        xlib.start()
+        self.addCleanup(xlib.stop)
         self.window = x11.GameWindow(":91", 10, size=DEFAULT_SIZE, timeouts=TIMEOUTS)
-
-    def _stop_patches(self):
-        for item in reversed(self.patches):
-            item.stop()
+        self.addCleanup(self.window.close)
 
     def test_apply_sends_only_key_differences(self):
         self.window.apply(1)
@@ -163,8 +152,54 @@ class X11UnitTests(unittest.TestCase):
         )
 
     def test_invalid_mask_is_rejected(self):
-        with self.assertRaises(ValueError):
-            self.window.apply(256)
+        for mask in (CTRL | 5, SPACE | 48, ESC | 1, ESC | CTRL):
+            with self.assertRaises(ValueError):
+                self.window.apply(mask)
+        self.assertEqual(self.connection.events, [])
+
+    def test_all_actions_send_only_gameplay_keys_and_escape(self):
+        for mask in CANDIDATES:
+            self.window.apply(mask)
+        self.window.release()
+        keys = {code for _, code in self.connection.events}
+        self.assertNotIn(XK.XK_Tab, keys)
+        self.assertEqual(
+            keys,
+            {ord(k) for k in "wasd qe"}
+            | {XK.XK_Left, XK.XK_Right, XK.XK_Up, XK.XK_Down, XK.XK_Control_L, XK.XK_Escape},
+        )
+
+    def test_switching_to_and_from_escape_releases_keys_before_pressing_new_keys(self):
+        ctrl = XK.string_to_keysym("Control_L")
+        esc = XK.string_to_keysym("Escape")
+        w = ord("w")
+        self.window.apply(1 | CTRL)
+        self.window.apply(ESC)
+        self.window.apply(ESC)
+        self.window.apply(CTRL)
+        self.window.release()
+        self.assertEqual(
+            self.connection.events,
+            [
+                (FakeX.KeyPress, w),
+                (FakeX.KeyPress, ctrl),
+                (FakeX.KeyRelease, w),
+                (FakeX.KeyRelease, ctrl),
+                (FakeX.KeyPress, esc),
+                (FakeX.KeyRelease, esc),
+                (FakeX.KeyPress, ctrl),
+                (FakeX.KeyRelease, ctrl),
+            ],
+        )
+
+    def test_escape_is_not_pressed_when_control_cannot_be_released(self):
+        self.window.apply(CTRL)
+        self.connection.fail_release = True
+        with self.assertRaises(OSError):
+            self.window.apply(ESC)
+        self.assertNotIn((FakeX.KeyPress, XK.string_to_keysym("Escape")), self.connection.events)
+        with self.assertRaises(OSError):
+            self.window.apply(0)
 
     def test_x11_failure_during_capture_is_terminal(self):
         self.window.apply(1)
@@ -185,11 +220,13 @@ class X11UnitTests(unittest.TestCase):
             self.window.check()
 
     def test_partial_key_dispatch_failure_releases_new_press(self):
-        self.connection.fail_keycode = ord("w")
+        self.window.apply(CTRL)
+        self.connection.fail_keycode = ord("q")
         with self.assertRaises(OSError):
-            self.window.apply(3)
-        self.assertIn((FakeX.KeyPress, ord("a")), self.connection.events)
-        self.assertIn((FakeX.KeyRelease, ord("a")), self.connection.events)
+            self.window.apply(CTRL | SPACE | Q)
+        self.assertIn((FakeX.KeyPress, ord(" ")), self.connection.events)
+        self.assertIn((FakeX.KeyRelease, ord(" ")), self.connection.events)
+        self.assertIn((FakeX.KeyRelease, XK.string_to_keysym("Control_L")), self.connection.events)
         with self.assertRaises(OSError):
             self.window.apply(0)
 
@@ -273,6 +310,7 @@ class XvfbEndToEndTests(unittest.TestCase):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        self.addCleanup(self._stop_xvfb)
         os.close(write_fd)
         try:
             ready, _, _ = select.select([read_fd], [], [], 3)
@@ -283,6 +321,7 @@ class XvfbEndToEndTests(unittest.TestCase):
         finally:
             os.close(read_fd)
         self.connection = display.Display(self.display_name)
+        self.addCleanup(self.connection.close)
         self.root = self.connection.screen().root
         self.window = self.root.create_window(
             0,
@@ -302,16 +341,13 @@ class XvfbEndToEndTests(unittest.TestCase):
         self.connection.set_input_focus(self.window, Xlib.X.RevertToParent, Xlib.X.CurrentTime)
         self.connection.sync()
 
-    def tearDown(self):
-        if hasattr(self, "connection"):
-            self.connection.close()
-        if hasattr(self, "process"):
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
+    def _stop_xvfb(self):
+        self.process.terminate()
+        try:
+            self.process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
 
     def test_discovery_capture_and_xtest_input(self):
         xid = self.window.id
@@ -324,6 +360,41 @@ class XvfbEndToEndTests(unittest.TestCase):
         game.release()
         game.close()
 
+    def test_xtest_combination_and_escape_key_states(self):
+        from Xlib import X
+
+        game = x11.GameWindow(self.display_name, self.window.id, size=(853, 479), timeouts=TIMEOUTS)
+        self.addCleanup(game.close)
+        self.window.change_attributes(event_mask=X.KeyPressMask)
+        self.connection.sync()
+        keycodes = {
+            name: self.connection.keysym_to_keycode(XK.string_to_keysym(name))
+            for name in ("w", "Left", "Control_L", "space", "q", "e", "Escape")
+        }
+
+        def pressed():
+            state = self.connection.query_keymap()
+            return {name for name, code in keycodes.items() if state[code // 8] & (1 << (code % 8))}
+
+        combo = 1 | 32 | CTRL | SPACE | Q | E
+        game.apply(combo)
+        self.assertEqual(pressed(), set(keycodes) - {"Escape"})
+        game.apply(ESC)
+        self.assertEqual(pressed(), {"Escape"})
+        presses = [self.connection.next_event() for _ in range(self.connection.pending_events())]
+        escape_presses = [
+            event
+            for event in presses
+            if event.type == X.KeyPress and event.detail == keycodes["Escape"]
+        ]
+        self.assertEqual(len(escape_presses), 1)
+        self.assertFalse(escape_presses[0].state & X.ControlMask)
+        game.apply(0)
+        self.assertEqual(pressed(), set())
+        game.apply(combo)
+        game.release()
+        self.assertEqual(pressed(), set())
+
     def test_idle_focus_loss_and_restore_cannot_resume_a_held_key(self):
         from Xlib import X
 
@@ -332,13 +403,15 @@ class XvfbEndToEndTests(unittest.TestCase):
         with a, b:
             try:
                 game.watch(a)
-                game.apply(8)
+                game.apply(8 | CTRL | E)
                 self.connection.set_input_focus(self.root, X.RevertToParent, X.CurrentTime)
                 self.connection.set_input_focus(self.window, X.RevertToParent, X.CurrentTime)
                 self.connection.sync()
                 self.assertTrue(game.interrupted.wait(2))
-                code = self.connection.keysym_to_keycode(ord("d"))
-                self.assertFalse(self.connection.query_keymap()[code // 8] & (1 << (code % 8)))
+                state = self.connection.query_keymap()
+                for name in ("d", "Control_L", "e"):
+                    code = self.connection.keysym_to_keycode(XK.string_to_keysym(name))
+                    self.assertFalse(state[code // 8] & (1 << (code % 8)), name)
                 with self.assertRaises(OSError):
                     game.apply(8)
             finally:

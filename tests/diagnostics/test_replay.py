@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
+from isaacvision.bridge.actions import ESC, FUNCTION_MASK
 from isaacvision.diagnostics.replay import Recorder, frames, main, metadata
 
 
@@ -47,6 +48,19 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual([r["kind"] for r, _ in result], ["reset", "fault", "step"])
         np.testing.assert_array_equal(result[0][1], self.rgb)
         self.assertIsNone(result[1][1])
+
+    def test_old_direction_codes_and_native_menu_transitions_round_trip(self):
+        records = [
+            {"kind": "step", "received": 24, "state": {"tick": 10}},
+            {"kind": "step", "received": 24 | FUNCTION_MASK, "state": {"tick": 11}},
+            {"kind": "step", "received": ESC, "transition": "pause", "state": {"tick": 11}},
+            {"kind": "step", "received": ESC, "transition": "resume", "state": {"tick": 12}},
+        ]
+        path = self.root / "actions"
+        with Recorder(path, self.meta, max_bytes=2**20) as recorder:
+            for record in records:
+                recorder.append(record, self.rgb)
+        self.assertEqual([record for record, _ in frames(path)], records)
 
     def test_metadata_size_and_bound_size_enforce_native_dimensions(self):
         path = self.root / "trace"

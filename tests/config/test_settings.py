@@ -97,3 +97,17 @@ class SettingsTests(unittest.TestCase):
         self.local.write_text("[timeouts]\nidle=2\nstep=5\n")
         with self.assertRaisesRegex(ValueError, "idle"):
             load_config()
+
+    def test_pause_renders_default_override_and_integer_boundaries(self):
+        self.assertEqual(load_config().display.pause_renders, 24)
+        for value in (2, 120):
+            with self.subTest(value=value):
+                self.local.write_text(f"[display]\npause_renders={value}\n")
+                self.assertEqual(load_config().display.pause_renders, value)
+
+    def test_pause_renders_rejects_out_of_range_and_non_integer_values(self):
+        for raw_value in ("1", "121", "2.0", '"24"', "true", "false"):
+            text = f"[display]\npause_renders={raw_value}\n"
+            with self.subTest(value=raw_value), self.assertRaises(ValueError):
+                self.local.write_text(text)
+                load_config()
