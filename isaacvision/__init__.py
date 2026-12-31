@@ -1,1 +1,1 @@
-"""IsaacVision vision frontend package."""
+"""IsaacVision single-player game environment."""

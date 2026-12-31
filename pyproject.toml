@@ -1,6 +1,14 @@
 [project]
 name = "isaacvision"
 version = "0.1.0"
-description = "Vision frontend for The Binding of Isaac: Repentance game AI"
+description = "Lockstep RGB environment for single-player IsaacVision experiments"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "gymnasium>=1.1,<2",
+    "numpy>=1.26,<3",
+    "pillow>=11,<14",
+    "python-xlib>=0.33,<1",
+]
+
+[dependency-groups]
+dev = ["lupa>=2.4,<3"]

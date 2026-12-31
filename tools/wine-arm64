@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+runtime=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+wine_home=${IV_WINE_HOME:-"$runtime/wine-dist"}
+box64=${IV_BOX64:-"$runtime/box64-build/box64"}
+
+export WINEPREFIX="${WINEPREFIX:-"$runtime/prefix"}"
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+export LP_NUM_THREADS="${LP_NUM_THREADS:-4}"
+export PATH="$wine_home/bin:$PATH"
+export BOX64_PATH="$wine_home/bin${BOX64_PATH:+:$BOX64_PATH}"
+export BOX64_LD_LIBRARY_PATH="$wine_home/lib:$wine_home/lib/wine/x86_64-unix:$runtime/x86-libs/lib/x86_64-linux-gnu${BOX64_LD_LIBRARY_PATH:+:$BOX64_LD_LIBRARY_PATH}"
+
+if [ "${1:-}" = "--wineserver" ]; then
+    shift
+    exec "$box64" "$wine_home/bin/wineserver" "$@"
+fi
+
+exec "$box64" "$wine_home/bin/wine" "$@"
