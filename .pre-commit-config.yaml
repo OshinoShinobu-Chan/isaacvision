@@ -2,28 +2,11 @@ minimum_pre_commit_version: "4.7.0"
 repos:
   - repo: local
     hooks:
-      # uv 管理工具版本，提交检查只读，不改写暂存内容。
-      - id: ruff-check
-        name: Ruff lint
+      # Keep commits independent of private game files and host-specific kernel features.
+      - id: offline-checks
+        name: Code, documentation and offline tests
         language: unsupported
-        entry: uv run --locked ruff check --force-exclude
-        types_or: [python, pyi]
-        require_serial: true
-      - id: ruff-format
-        name: Ruff format
-        language: unsupported
-        entry: uv run --locked ruff format --check --force-exclude
-        types_or: [python, pyi]
-        require_serial: true
-      - id: wine-launcher
-        name: Wine launcher shell syntax
-        language: unsupported
-        entry: sh -n
-        files: ^tools/wine-arm64$
-      - id: pytest
-        name: Unit and integration tests
-        language: unsupported
-        entry: uv run --locked python -m pytest tests
+        entry: uv run --locked python -m tools.check --offline
         pass_filenames: false
         always_run: true
         verbose: true

@@ -1,22 +1,31 @@
 # IsaacVision
 
-IsaacVision 将《以撒的结合：忏悔》v1.7.9b.J835 的单人游戏接入 Gymnasium。在 Linux/Wine 下用 Python 指定种子、逐步执行动作并读取 RGB 画面。
+IsaacVision 将《以撒的结合：忏悔》v1.7.9b.J835 接入 Linux 上的 Gymnasium。用 Python 指定种子开局、读取原生 RGB 画面、逐步控制角色。每个实例有独立的游戏目录、存档副本、Wine 前缀和虚拟显示器。
 
-- [IsaacEnv 环境指南：架构、快速开始与分辨率设置](docs/isaac-env.md)
-- [默认配置](isaacvision.toml)（本机差异写入 `isaacvision.local.toml`）
-- [上游版本、修改和 MIT 声明](THIRD_PARTY.md)
+环境运行单人普通以撒的困难模式，无须登录 Steam。请自备完整的 J835 游戏文件和全成就存档副本。游戏文件的可用性和使用合规性由用户自行负责。
 
-## 提交前检查
+## [IsaacEnv 环境指南](docs/isaac-env.md)
 
-在 Linux 上准备好 Git、[uv](https://docs.astral.sh/uv/) 和 Xvfb。在仓库根目录执行以下命令，每次克隆后安装一次钩子。检查无需游戏文件或 Wine。
+| 目标 | 从这里开始 |
+|---|---|
+| 第一次运行 | [安装与配置](docs/isaac-env.md#2-安装与配置) → [准备游戏和存档](docs/isaac-env.md#3-准备游戏和存档) → [运行第一个游戏](docs/isaac-env.md#4-运行第一个游戏) |
+| 编写策略 | [Gymnasium 环境接口](docs/isaac-env.md#5-gymnasium-环境接口) · [动作空间与观测空间](docs/isaac-env.md#6-动作空间与观测空间) |
+| 切换小地图显示 | [Gym 默认隐藏小地图：恢复原版显示或独立安装 Mod](docs/isaac-env.md#隐藏小地图) |
+| 并行运行 | [多实例示例](docs/isaac-env.md#7-多实例并行运行) · [存档隔离与安全说明](docs/isaac-env.md#8-存档隔离与安全说明) |
+| 验证和排查 | [动作验证](docs/isaac-env.md#动作验证) · [时序检查](docs/isaac-env.md#时序检查) · [录制与回放](docs/isaac-env.md#交互录制与回放) · [性能测试](docs/isaac-env.md#性能测试) |
+
+[默认配置](isaacvision.toml) · [模型训练范围](docs/isaac-env.md#模型训练范围) · [第三方代码与分发边界](THIRD_PARTY.md)
+
+用 `from isaacvision.gym import IsaacEnv, open_game` 导入环境接口。[Gym 源码](isaacvision/gym/)与[对应测试](tests/gym/)按相同的子模块组织。构建和检查脚本位于 [tools/](tools/)。
+
+## 开发者检查
+
+开发中按改动范围运行相关测试。涉及实机行为、动作报告绑定或实例隔离时，合并同一批改动，在源码根目录运行一次完整检查。先按指南[安装依赖](docs/isaac-env.md#2-安装与配置)并[准备游戏和存档](docs/isaac-env.md#3-准备游戏和存档)。脚本会自行生成动作对照报告，无需提前运行 `compare`。
 
 ```sh
-uv sync --locked
-uv run --locked pre-commit install
-uv run --locked pre-commit run --all-files
+uv run --locked python -m tools.check
 ```
 
-- **本地提交**：[pre-commit](.pre-commit-config.yaml) 用 Ruff 检查暂存的 Python 代码、导入顺序和格式，检查变动的 Wine 启动脚本语法，再用 pytest 运行 `tests/` 下的全部测试。检查失败会阻止提交。本机缺少 Xvfb 时会跳过窗口测试。
-- **推送和拉取请求**：[GitHub Actions](.github/workflows/ci.yml) 安装 Xvfb 后对全部受版本控制的文件运行同一套检查，在运行摘要中显示通过率。至少要运行一项测试，且通过率须为 100%。失败、错误和跳过均不计为通过。
+退出码为 `0` 且末行显示 `PASS: Full local checks passed.` 表示全部通过。详见[检查范围、后台运行和报告](docs/isaac-env.md#自动回归检查)。
 
-用 `uv run --locked ruff format` 统一格式，或用 `uv run --locked python -m pytest` 单独运行测试。
+只做离线检查时，在安装了 Python、uv 和 Xvfb 的 Linux 上运行 `uv run --locked python -m tools.check --offline`。GitHub Actions 和可选的提交前检查（`uv run --locked pre-commit install`）都使用此模式，无需游戏、存档或 Wine。

@@ -1,0 +1,7 @@
+<metadata>
+  <name>IsaacVision Hidden Minimap</name>
+  <directory>isaacvision_hidden_minimap</directory>
+  <description>Hides the compact minimap without changing other HUD elements</description>
+  <version>1.0</version>
+  <visibility/>
+</metadata>

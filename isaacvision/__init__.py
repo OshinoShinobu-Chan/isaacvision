@@ -1,1 +1,1 @@
-"""IsaacVision single-player game environment."""
+"""IsaacVision project modules."""

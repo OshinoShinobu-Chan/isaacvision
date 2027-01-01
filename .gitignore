@@ -1,18 +1,18 @@
-# 草稿文件夹，不纳入版本管理
+# Local drafts
 scratch/
 
-# 运行、训练等产生的中间结果，不纳入版本管理
+# Runtime and training artifacts
 runs/
 
-# 本机的游戏安装路径和运行参数
+# Machine-specific game paths and runtime settings
 /isaacvision.local.toml
 
-# Python / uv 环境与缓存
+# Python and uv environments and caches
 .venv/
 .pytest_cache/
 .ruff_cache/
 __pycache__/
 *.pyc
 
-# OpenCode 本地工作副本
+# Local OpenCode working copies
 .opencode/

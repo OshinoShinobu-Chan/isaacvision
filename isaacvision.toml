@@ -1,48 +1,55 @@
-# 仓库默认值。只需把要覆盖的项连同节名写到 isaacvision.local.toml。
-# 相对路径以声明它的 TOML 所在目录为准。命令名从 PATH 查找。
+# Repository defaults. Put only overrides and their section headers in isaacvision.local.toml.
+# Relative paths start at the declaring TOML file's directory. Bare commands use PATH.
 [paths]
-game_dir = "runs/game"                       # 包含 isaac-ng.exe 的完整游戏目录
-luasocket = "runs/deps/socket/core.dll"      # 构建输出，也是启动时的输入
-wine = "wine"                                # Wine 或 ARM64 启动脚本
-wineserver = ""                              # 留空：同目录 wineserver 或启动脚本的 --wineserver
+game_dir = "runs/game"                       # Complete original directory containing isaac-ng.exe
+luasocket = "runs/deps/socket/core.dll"      # Build separately; copied into each instance
+wine = "wine"                                # Wine executable or ARM64 launcher
+wineserver = ""                              # Empty: adjacent wineserver or launcher --wineserver
 xvfb = "Xvfb"
-temp_dir = "/tmp/opencode"                   # 隔离实例的临时根目录
-action_report = "runs/diagnostics/actions-{width}x{height}.json" # 文件名可包含宽高
-build_dir = "/tmp/opencode/isaacvision/luasocket"
-toolchain_bin = ""                           # 留空：下载已锁定的 ARM64 llvm-mingw
-# 以下三项仅用于 tools/wine-arm64，留空使用启动脚本旁的标准目录。
+temp_dir = "runs/instances"                  # Parent of disposable private instances
+action_report = "runs/diagnostics/gym/actions-local-j835-{width}x{height}-{minimap}.json"
+build_dir = "runs/deps/luasocket-build"
+toolchain_bin = ""                           # Empty: use pinned llvm-mingw for this host
+# tools/wine-arm64 only. Empty values use the standard directories next to the launcher.
 box64 = ""
 wine_home = ""
 x86_lib_dir = ""
 
+[admission]
+# Read-only, fully unlocked Repentance baseline. Each instance uses its own writable copy.
+baseline_file = "runs/baselines/j835/persistentgamedata1.dat"
+# Copy the baseline_sha256 printed by import_save into the local [admission] section.
+
 [display]
-width = 854                                  # 游戏客户区和 RGB 观测同步，无缩放
+width = 854                                  # Native client and RGB dimensions, no resizing
 height = 480
-max_render_scale = 1                         # 游戏内部 MaxRenderScale
+max_render_scale = 1                         # In-game MaxRenderScale
+hide_minimap = true                          # Set false to keep the native minimap
 vsync = false
-xvfb_min_width = 1024                        # 虚拟屏幕自动扩展以容纳客户区和窗口边框
+xvfb_min_width = 1024                        # The virtual screen grows to fit the client and border
 xvfb_min_height = 768
 xvfb_margin = 64
-pause_renders = 24                          # 渲染回调数；原生暂停键确认后等待菜单展开
+pause_renders = 24                           # Render callbacks to wait after the pause key is acknowledged
 
 [runtime]
-control = "mod"                              # mod 或 keyboard
+control = "mod"                              # mod or keyboard
 software_rendering = true
-lp_num_threads = 6                           # Mesa 软件渲染线程数
-comparison_seed = 12345                      # 仅用于动作对照；每局的种子由 reset 指定
+lp_num_threads = 6                           # Mesa software rendering threads
+comparison_seed = 12345                      # Diagnostic seed; reset selects each gameplay seed
 
-# 单位均为秒，支持小数。启动和步进时限分别不超过 600 和 30 秒。
+# Seconds, including fractional values. Startup and step limits are 600 and 30 seconds.
 [timeouts]
 startup = 150
 step = 15
-connect = 2                                  # Mod 连接与本地握手
-idle = 300                                   # 两次命令间的空闲上限
+connect = 2                                  # Mod connection and local handshake
+idle = 300                                   # Maximum idle time between commands
 display_start = 10
 wine_setup = 80
 x11 = 5
 guard_poll = 0.1
-poll = 0.25                                  # 启动与显示服务检查间隔
-menu_interval = 0.45                         # 启动时等待游戏进入单人局
+poll = 0.25                                  # Startup and display service polling interval
+menu_interval = 0.45                         # Wait between startup menu inputs
+menu_transition = 1.2                        # Wait for save, character and difficulty menu transitions
 menu_hold = 0.12
 stop = 3
 wineserver = 10

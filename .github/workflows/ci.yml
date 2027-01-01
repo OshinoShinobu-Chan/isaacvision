@@ -29,11 +29,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb
       - name: Install locked dependencies
         run: uv sync --locked
-      - name: Lint, format and test
+      - name: Check code, documentation and offline tests
         id: checks
         env:
           PYTEST_ADDOPTS: --junitxml=${{ runner.temp }}/pytest.xml
-        run: uv run --locked pre-commit run --all-files --show-diff-on-failure
+        run: uv run --locked python -m tools.check --offline
       - name: Summarize test results
         id: report
         if: ${{ !cancelled() && steps.checks.outcome != 'skipped' }}
