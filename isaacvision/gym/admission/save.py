@@ -2,14 +2,14 @@
 
 import hashlib
 import os
-import re
 import secrets
 import stat
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 from struct import Struct
 
-from ..config.settings import check_private_path
+from isaacvision.config.paths import nonprivate_path
 
 _HEADER = b"ISAACNGSAVE09R  "
 _MAX_BYTES = 4 * 1024 * 1024  # Bound reads even though the bestiary has variable size.
@@ -17,6 +17,7 @@ _MAX_LOG_BYTES = 16 * 1024 * 1024
 _SLOT = "persistentgamedata1.dat"  # Local storage branch of FUN_008b4500.
 _CHUNK = Struct("<III")
 _PAIR = Struct("<II")
+PinnedSave = tuple[Callable[[Path], tuple[Path, os.stat_result]], int, str]
 
 # Order, counts and actual widths written by FUN_008836a0 and read by FUN_00881ee0.
 # Except for achievements, fixed chunks declare four bytes per record even for flags.
@@ -36,8 +37,8 @@ _FIXED = (
 
 def _parse_save(data: bytes) -> tuple[int, int]:
     """Verify the chunks and unlock flags and return the two menu settings from chunk 9."""
-    if type(data) is not bytes or len(data) > _MAX_BYTES or not data.startswith(_HEADER):
-        raise ValueError("invalid J835 save header or size")
+    if not data.startswith(_HEADER):
+        raise ValueError("invalid J835 save header")
 
     pos = len(_HEADER) + 4  # Skip the separate field after the header.
     end = len(data) - 8  # Exclude the save counter and native checksum.
@@ -96,7 +97,7 @@ def menu_difficulty(data: bytes) -> int:
 
 
 @contextmanager
-def _directory(path: Path):
+def _directory(path: Path) -> Generator[int]:
     """Pin each directory by descriptor, rejecting symlinks and parent traversal."""
     flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(path.anchor or ".", flags)
@@ -112,7 +113,9 @@ def _directory(path: Path):
         os.close(fd)
 
 
-def _read_file(path: Path, *, limit: int, forbidden: int, stable: bool = True) -> bytes:
+def _read_file(
+    path: Path, *, limit: int, forbidden: int, stable: bool = True
+) -> tuple[bytes, os.stat_result]:
     """Pin the file and read length. Only startup logs may be empty or grow during a read."""
 
     def check(info: os.stat_result) -> None:
@@ -139,8 +142,8 @@ def _read_file(path: Path, *, limit: int, forbidden: int, stable: bool = True) -
             data = os.pread(fd, before.st_size, 0)
             after = os.fstat(fd)
             check(after)
-            current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
-            if not os.path.samestat(current, after):
+            # Look up the original path again: the pinned parent may have moved.
+            if not os.path.samestat(path.lstat(), after):
                 raise ValueError("file replaced while reading")
             if len(data) != before.st_size or after.st_size < before.st_size:
                 raise ValueError("short read or truncated file")
@@ -150,40 +153,88 @@ def _read_file(path: Path, *, limit: int, forbidden: int, stable: bool = True) -
                 or before.st_ctime_ns != after.st_ctime_ns
             ):
                 raise ValueError("file changed while reading")
-            return data
+            return data, after
         finally:
             os.close(fd)
 
 
-def read_baseline(path: Path, expected_sha256: str) -> bytes:
-    """Require all write bits clear and verify the lowercase SHA-256 and every unlock."""
-    if not isinstance(expected_sha256, str) or not re.fullmatch("[0-9a-f]{64}", expected_sha256):
-        raise ValueError("invalid baseline SHA-256")
-    check_private_path(path)
-    data = _read_file(path, limit=_MAX_BYTES, forbidden=0o222)
+def _baseline(path: Path) -> tuple[bytes, os.stat_result]:
+    return _read_file(nonprivate_path(path), limit=_MAX_BYTES, forbidden=0o222)
+
+
+def baseline_digest(path: Path) -> str:
+    """Recheck the bounded read-only file after a session without parsing it again."""
+    return hashlib.sha256(_baseline(path)[0]).hexdigest()
+
+
+def _read_baseline(path: Path, expected_sha256: str) -> tuple[bytes, os.stat_result]:
+    data, info = _baseline(path)
     if hashlib.sha256(data).hexdigest() != expected_sha256:
         raise ValueError("baseline SHA-256 mismatch")
+    return data, info
+
+
+def read_baseline(path: Path, expected_sha256: str) -> bytes:
+    """Require all write bits clear and verify the lowercase SHA-256 and every unlock."""
+    data, _ = _read_baseline(path, expected_sha256)
     validate_unlocks(data)
     return data
+
+
+@contextmanager
+def pinned_baseline(path: Path, expected: str | None) -> Generator[PinnedSave]:
+    """Provide a replica writer, menu difficulty and digest for one pinned baseline."""
+    if expected is None:
+        raise ValueError("set admission.baseline_sha256 to the digest printed by import_save")
+    data, original = _read_baseline(path, expected)
+    difficulty = menu_difficulty(data)  # Also checks the layout and all unlock flags.
+
+    def stage(directory: Path) -> tuple[Path, os.stat_result]:
+        replica = stage_baseline(data, directory)
+        return replica, confirm_replica(replica, data)
+
+    try:
+        yield stage, difficulty, expected
+    finally:
+        # The same digest binds the already parsed contents. Detect a same-byte replacement too.
+        _, current = _read_baseline(path, expected)
+        if not os.path.samestat(current, original) or original.st_ctime_ns != current.st_ctime_ns:
+            raise ValueError("the admission baseline changed during this session")
+
+
+def _read_replica(path: Path) -> tuple[bytes, os.stat_result]:
+    return _read_file(path, limit=_MAX_BYTES, forbidden=0o022)
+
+
+def confirm_replica(path: Path, baseline: bytes) -> os.stat_result:
+    """Bind the private slot's identity to an exact copy of the admitted bytes."""
+    data, info = _read_replica(path)
+    if data != baseline:
+        raise ValueError("the isolated slot does not match its admission baseline")
+    return info
 
 
 def read_replica(path: Path) -> bytes:
     """Verify the replica layout and unlocks and reject non-owner write permissions."""
-    data = _read_file(path, limit=_MAX_BYTES, forbidden=0o022)
+    data, _ = _read_replica(path)
     validate_unlocks(data)
     return data
 
 
+def read_replica_with_difficulty(path: Path) -> tuple[bytes, int]:
+    """Read the current replica and validate its unlocks and menu settings in one pass."""
+    data, _ = _read_replica(path)
+    return data, menu_difficulty(data)
+
+
 def read_log(path: Path, *, stable: bool = True) -> bytes:
     """Read up to 16 MiB of a possibly group-writable log. Require stability after startup."""
-    if type(stable) is not bool:
-        raise ValueError("stable must be a boolean")
-    return _read_file(path, limit=_MAX_LOG_BYTES, forbidden=0o002, stable=stable)
+    data, _ = _read_file(path, limit=_MAX_LOG_BYTES, forbidden=0o002, stable=stable)
+    return data
 
 
 def stage_baseline(data: bytes, directory: Path) -> Path:
-    """Publish a writable slot 1 copy in the caller's private directory without overwriting."""
-    validate_unlocks(data)
+    """Publish the admitted bytes to a new writable slot 1 in a private directory."""
     with _directory(directory) as parent:
         info = os.fstat(parent)
         if info.st_uid != os.geteuid() or info.st_mode & stat.S_IWOTH:

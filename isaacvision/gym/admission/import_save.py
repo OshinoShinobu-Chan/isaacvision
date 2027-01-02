@@ -6,15 +6,17 @@ import hashlib
 import os
 import stat
 import zlib
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from struct import Struct
 from typing import BinaryIO
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
+from isaacvision.config.paths import resolve_nonprivate_path
+
 from ..config import Config, load_config
-from ..config.settings import check_private_path
-from .save import _MAX_BYTES, _SLOT, _directory, menu_difficulty, read_baseline
+from .save import _MAX_BYTES, _SLOT, _baseline, _directory, menu_difficulty
 
 _ZIP_LIMIT = 8 * 1024 * 1024
 _CENTRAL_LIMIT = 128 * 1024
@@ -28,12 +30,15 @@ _EXTRA = Struct("<HH")
 _SLOT_NAMES = {_SLOT, f"rep_{_SLOT}"}
 
 
-def _check_path(path: Path, game_dir: Path) -> None:
-    if path.anchor != "/" or not path.name or ".." in path.parts:
-        raise ValueError("the input and baseline must be unambiguous absolute file paths")
-    check_private_path(path)
-    if path.is_relative_to(game_dir) or path.resolve().is_relative_to(game_dir.resolve()):
-        raise ValueError("the input and baseline must be outside the game installation")
+def _check_paths(source: Path, target: Path, game_dir: Path) -> None:
+    game = game_dir.resolve()
+    for path in (source, target):
+        if path.anchor != "/" or not path.name or ".." in path.parts:
+            raise ValueError("the input and baseline must be unambiguous absolute file paths")
+        if path.is_relative_to(game_dir) or resolve_nonprivate_path(path).is_relative_to(game):
+            raise ValueError("the input and baseline must be outside the game installation")
+    if source == target:
+        raise ValueError("the input and baseline must be separate files")
 
 
 def _unchanged(first: os.stat_result, last: os.stat_result) -> bool:
@@ -46,7 +51,7 @@ def _unchanged(first: os.stat_result, last: os.stat_result) -> bool:
 
 
 @contextmanager
-def _open_source(path: Path, limit: int):
+def _open_source(path: Path, limit: int) -> Generator[tuple[BinaryIO, int]]:
     with _directory(path.parent) as parent:
         entry = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
         if (
@@ -226,7 +231,7 @@ def _read_member(stream: BinaryIO, member: ZipInfo, end: int) -> bytes:
 
 
 @contextmanager
-def _baseline_parent(path: Path):
+def _baseline_parent(path: Path) -> Generator[int]:
     flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(path.anchor, flags)
     try:
@@ -252,7 +257,7 @@ def _baseline_parent(path: Path):
         os.close(fd)
 
 
-def _reuse_baseline(parent: int, path: Path, digest: str, data: bytes) -> bool:
+def _reuse_baseline(parent: int, path: Path, data: bytes) -> bool:
     try:
         entry = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
     except FileNotFoundError:
@@ -260,18 +265,20 @@ def _reuse_baseline(parent: int, path: Path, digest: str, data: bytes) -> bool:
     try:
         if not stat.S_ISREG(entry.st_mode) or stat.S_IMODE(entry.st_mode) != 0o400:
             raise ValueError("existing baseline must be a regular file with mode 0400")
-        if read_baseline(path, digest) != data:
+        # The detached source was already parsed. Bind the existing inode to those exact bytes.
+        existing, current = _baseline(path)
+        if existing != data:
             raise ValueError("existing baseline differs from the input")
-        if not _unchanged(entry, os.stat(path.name, dir_fd=parent, follow_symlinks=False)):
+        if not _unchanged(entry, current):
             raise ValueError("existing baseline changed while reading")
     except (OSError, ValueError) as exc:
         raise FileExistsError(f"refusing to overwrite {path}: {exc}") from exc
     return True
 
 
-def _publish(path: Path, digest: str, data: bytes) -> None:
+def _publish(path: Path, data: bytes) -> None:
     with _baseline_parent(path.parent) as parent:
-        if _reuse_baseline(parent, path, digest, data):
+        if _reuse_baseline(parent, path, data):
             return
         # An unnamed inode has no intermediate path or extra hard link for another import to see.
         try:
@@ -288,7 +295,7 @@ def _publish(path: Path, digest: str, data: bytes) -> None:
             try:
                 os.link(f"/proc/self/fd/{fd}", path.name, dst_dir_fd=parent, follow_symlinks=True)
             except FileExistsError:
-                if not _reuse_baseline(parent, path, digest, data):
+                if not _reuse_baseline(parent, path, data):
                     raise
         finally:
             os.close(fd)
@@ -298,11 +305,7 @@ def _import_save(input_file: str | Path, config: str | Path | Config | None) -> 
     settings = load_config(config)
     source = Path(input_file).expanduser().absolute()
     target = settings.admission.baseline_file
-    game_dir = settings.paths.game_dir
-    _check_path(source, game_dir)
-    _check_path(target, game_dir)
-    if source == target:
-        raise ValueError("the input and baseline must be separate files")
+    _check_paths(source, target, settings.paths.game_dir)
     extension = source.suffix.casefold()
     if extension not in {".zip", ".dat"}:
         raise ValueError("input must be a .dat file or a .zip archive")
@@ -323,7 +326,7 @@ def _import_save(input_file: str | Path, config: str | Path | Config | None) -> 
             f'to use this template, set admission.baseline_sha256 = "{digest}" '
             "in your local configuration and rerun"
         )
-    _publish(target, digest, data)
+    _publish(target, data)
     return target, digest
 
 

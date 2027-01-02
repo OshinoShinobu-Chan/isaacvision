@@ -67,9 +67,10 @@ def test_wine_runtime_subtrees_cannot_grant_read_access_outside_the_install(
         sandbox._runtime_files(load_config(DEFAULT_CONFIG).paths, binary, binary)
 
 
-def test_arm_wrapper_rejects_a_private_library_root_even_with_a_clean_wine(tmp_path):
+def test_arm_wrapper_rejects_a_private_library_root_even_with_a_clean_wine(tmp_path, monkeypatch):
     wrapper = DEFAULT_CONFIG.parent / "tools/wine-arm64"
-    private = tmp_path / "Steam/userdata"
+    private = tmp_path / "steam-client/userdata"
+    monkeypatch.setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", str(private.parent))
     private.mkdir(parents=True)
     libraries = tmp_path / "libraries"
     libraries.symlink_to(private, target_is_directory=True)
@@ -83,11 +84,8 @@ def test_arm_wrapper_rejects_a_private_library_root_even_with_a_clean_wine(tmp_p
         sandbox._runtime_files(paths, wrapper, wrapper)
 
 
-def test_runtime_directory_cannot_grant_wine_access_to_the_read_only_baseline(
-    tmp_path, monkeypatch
-):
+def test_runtime_directory_cannot_grant_wine_access_to_the_read_only_baseline(tmp_path):
     # This checks path selection before any guarded process is launched.
-    monkeypatch.setattr(sandbox, "require_support", lambda: None)
     root = tmp_path / "private"
     root.mkdir(mode=0o700)
     binary = tmp_path / "wine/bin/wine"

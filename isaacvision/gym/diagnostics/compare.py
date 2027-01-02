@@ -1,27 +1,33 @@
 """Compare Mod input with foreground keyboard input in two isolated games."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import multiprocessing as mp
 import os
 import signal
 import sys
+from collections.abc import Generator
 from concurrent.futures import CancelledError, ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
 from dataclasses import replace
+from multiprocessing.synchronize import Event
 from pathlib import Path
 from subprocess import SubprocessError
 from tempfile import NamedTemporaryFile
 from threading import current_thread, main_thread
 from time import monotonic_ns
 from traceback import format_exception
+from types import FrameType
+from typing import NoReturn
 
 from Xlib.error import XError
 
+from isaacvision.config.paths import resolve_nonprivate_path
+
 from ..bridge.actions import CANDIDATES, KEYS
-from ..bridge.protocol import game_seed
-from ..config import Config, load_config
-from ..config.settings import check_private_path
+from ..config import Config, Control, load_config
 from ..env.launch import open_comparison
 from .runtime_identity import runtime_identity
 from .verify import (
@@ -35,16 +41,16 @@ from .verify import (
     source_hashes,
 )
 
-_STOP_REQUESTED = None
+_STOP_REQUESTED: Event | None = None
 
 
-def _interrupt(_signum, _frame):
+def _interrupt(_signum: int, _frame: FrameType | None) -> NoReturn:
     # Unwind the private game contexts before the coordinator exits.
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise KeyboardInterrupt
 
 
-def _init_worker(stop_requested):
+def _init_worker(stop_requested: Event) -> None:
     global _STOP_REQUESTED
     _STOP_REQUESTED = stop_requested
     if current_thread() is main_thread():
@@ -52,13 +58,15 @@ def _init_worker(stop_requested):
         signal.signal(signal.SIGTERM, _interrupt)
 
 
-def _check_cancelled():
+def _check_cancelled() -> None:
     if _STOP_REQUESTED is not None and _STOP_REQUESTED.is_set():
         raise CancelledError("other comparison worker failed")
 
 
 @contextmanager
-def _call_context(control, episode, *, step=None, mask=None):
+def _call_context(
+    control: Control, episode: int, *, step: int | None = None, mask: int | None = None
+) -> Generator[None]:
     """Keep worker location and timing on errors propagated through the process pool."""
     started_ns = monotonic_ns()
     try:
@@ -72,7 +80,7 @@ def _call_context(control, episode, *, step=None, mask=None):
         raise
 
 
-def _run(config: Config, control, seed):
+def _run(config: Config, control: Control, seed: int) -> dict[str, object]:
     _check_cancelled()
     metadata = dict(
         training_eligible=False,
@@ -92,17 +100,17 @@ def _run(config: Config, control, seed):
     with open_comparison(config=config, control=control) as env:
         for index, script in enumerate(SCRIPTS, 1):
             _check_cancelled()
-            options = {"comparison_items": True} if script in ITEM_SCRIPTS else None
+            options: dict[str, object] | None = (
+                {"comparison_items": True} if script in ITEM_SCRIPTS else None
+            )
             with _call_context(control, index):
                 _, start = env.reset(seed=seed, options=options)
-            if "admission" not in start or ("cold_start" in start) != (index == 1):
-                raise ValueError(f"{control} episode {index}: missing or unexpected save admission")
             rows = []
             for step, mask in enumerate(script, 1):
                 _check_cancelled()
                 with _call_context(control, index, step=step, mask=mask):
-                    _, _, terminated, truncated, info = env.step(mask)
-                    if terminated or truncated or not info["valid"]:
+                    _, _, _, _, info = env.step(mask)
+                    if not info["valid"]:
                         raise ValueError(info.get("reason", "invalid step"))
                 rows.append(info)
             episode = dict(
@@ -120,7 +128,7 @@ def _run(config: Config, control, seed):
         )
 
 
-def _publish(path, report):
+def _publish(path: Path, report: dict) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8") as stream:
         json.dump(report, stream, allow_nan=False, separators=(",", ":"))
@@ -131,24 +139,22 @@ def _publish(path, report):
 
 
 def _output_destination(output: Path, config: Config) -> Path:
-    check_private_path(output)
+    destination = resolve_nonprivate_path(output)
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"refusing to overwrite {output}")
-    destination = output.resolve()
-    if destination.is_relative_to(config.paths.game_dir.resolve()):
-        raise ValueError("action report must be outside the game installation")
-    if destination.is_relative_to(config.admission.baseline_file.resolve()):
-        raise ValueError("action report must be outside the save baseline path")
+    config.check_outputs(destination)
     return destination
 
 
 def run_comparison(config: Config, *, output: Path | None = None, seed: int | None = None) -> Path:
-    """Run both diagnostic controls and atomically publish a verified new report."""
+    """Run both diagnostic controls and atomically publish a verified new report.
+
+    If given, the caller supplies a nonzero unsigned 32-bit J835 seed.
+    """
     seed = config.runtime.comparison_seed if seed is None else seed
     output = config.paths.action_report if output is None else output
-    game_seed(seed)
     destination = _output_destination(output, config)
-    report = dict(
+    report: dict[str, object] = dict(
         task="compare",
         seed=seed,
         training_eligible=False,
@@ -161,7 +167,8 @@ def run_comparison(config: Config, *, output: Path | None = None, seed: int | No
     ) as pool:
         jobs = {}
         try:
-            for key in ("mod", "keyboard"):
+            controls: tuple[Control, ...] = ("mod", "keyboard")
+            for key in controls:
                 jobs[pool.submit(_run, config, key, seed)] = key
             for job in as_completed(jobs):
                 report[jobs[job]] = job.result()
@@ -171,6 +178,7 @@ def run_comparison(config: Config, *, output: Path | None = None, seed: int | No
                 job.cancel()
             raise
     report["finished_ns"] = monotonic_ns()
+    # Reconstruct the comparison from the two worker payloads before publishing.
     report["actions"] = check_comparison(report, config)
     report["passed"] = True
     if _output_destination(output, config) != destination:
@@ -179,7 +187,7 @@ def run_comparison(config: Config, *, output: Path | None = None, seed: int | No
     return output
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--config", type=Path, help="TOML overrides instead of isaacvision.local.toml"
@@ -197,10 +205,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
     previous = signal.signal(signal.SIGTERM, _interrupt)
     try:
+        if args.seed is not None and not 1 <= args.seed <= 0xFFFFFFFF:
+            raise ValueError("seed must be an integer in [1, 4294967295]")
+        if args.wine is not None and (
+            not args.wine.strip() or any(char in args.wine for char in "\0\r\n")
+        ):
+            raise ValueError("--wine must be a nonempty command or path")
         config = load_config(args.config, hide_minimap=args.hide_minimap, action_report=args.output)
         if args.wine is not None:
             config = replace(config, paths=replace(config.paths, wine=args.wine))
-        output = run_comparison(config, output=args.output, seed=args.seed)
+        output = run_comparison(config, seed=args.seed)
     except (OSError, RuntimeError, ValueError, SubprocessError, XError) as exc:
         print(
             f"comparison failed: {''.join(format_exception(exc, limit=0)).rstrip()}",

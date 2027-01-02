@@ -5,9 +5,15 @@ import json
 import math
 import re
 import sys
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import cast
 
-from .._paths import GYM_ROOT, MOD_DIR, PROJECT_ROOT, WINE_WRAPPER
+from isaacvision.config.loader import PROJECT_ROOT
+from isaacvision.config.paths import open_regular, resolve_nonprivate_path
+
+from .._paths import GYM_ROOT, MOD_DIR, WINE_WRAPPER
+from ..admission.evidence import check_log_advance, is_digest, recorded_proof
 from ..bridge.actions import (
     BASE_ACTIONS,
     CANDIDATES,
@@ -24,9 +30,8 @@ from ..bridge.actions import (
     Q,
     describe,
 )
-from ..bridge.protocol import FRAME_FIELDS, check_step, decode_frame, game_seed
+from ..bridge.protocol import Frame, check_step, clean_reset, game_seed, recorded_frame
 from ..config import Config, load_config
-from ..config.settings import check_private_path
 from .runtime_identity import runtime_identity
 
 _SWITCH = (8, 2, 0, 16, 64, 0) + (24,) * 14 + (34,) * 14 + (0,) * 4
@@ -59,7 +64,7 @@ _CARDS = (0, CTRL, CTRL, 0, CTRL, 0, Q | 24, Q | 24) + (16,) * 25 + (0, Q, 0)
 _ACTIVE = (0, SPACE | 24, SPACE | 24, 0, Q, 0) + (16,) * 25 + (0, SPACE, 0)
 _DROP = (CTRL,) * 62 + (0,)
 ITEM_SCRIPTS = (_CARDS, _ACTIVE, _DROP)
-SCRIPTS = (
+SCRIPTS: tuple[tuple[int, ...], ...] = (
     tuple((0, mask, mask, mask, 0, 0) for mask in BASE_ACTIONS)
     + (_SWITCH,)
     + _COMBINATIONS
@@ -70,7 +75,6 @@ SCRIPTS = (
 MAX_REPORT_BYTES = 4 << 20
 GAME_VERSION = "v1.7.9b.J835"
 PLATFORM = "Linux/Wine"
-_FRAME_KEYS = frozenset(FRAME_FIELDS)
 _STEP_KEYS = frozenset(
     (
         "kind instance segment source_ready_ns source_tick source_present proposed selected "
@@ -130,34 +134,55 @@ def source_hashes(config: Config):
     """Bind a comparison to the installed bridge, environment and validation code."""
     files = (
         MOD_DIR / "main.lua",
+        MOD_DIR / "iv_scene.lua",
         MOD_DIR / "metadata.xml",
+        PROJECT_ROOT / "isaacvision/__init__.py",
+        PROJECT_ROOT / "isaacvision/config/__init__.py",
+        PROJECT_ROOT / "isaacvision/config/loader.py",
+        PROJECT_ROOT / "isaacvision/config/paths.py",
         PROJECT_ROOT / "uv.lock",
         WINE_WRAPPER,
+        GYM_ROOT / "__init__.py",
         GYM_ROOT / "_paths.py",
+        GYM_ROOT / "config/__init__.py",
+        GYM_ROOT / "config/commands.py",
         GYM_ROOT / "config/settings.py",
+        GYM_ROOT / "observation/__init__.py",
+        GYM_ROOT / "observation/public.py",
+        GYM_ROOT / "bridge/__init__.py",
         GYM_ROOT / "bridge/actions.py",
         GYM_ROOT / "bridge/protocol.py",
+        GYM_ROOT / "bridge/scene.py",
         GYM_ROOT / "bridge/x11.py",
+        GYM_ROOT / "admission/__init__.py",
         GYM_ROOT / "admission/save.py",
         GYM_ROOT / "admission/evidence.py",
         GYM_ROOT / "admission/import_save.py",
         GYM_ROOT / "admission/session.py",
+        GYM_ROOT / "env/__init__.py",
         GYM_ROOT / "env/core.py",
         GYM_ROOT / "env/install.py",
         GYM_ROOT / "env/launch.py",
         GYM_ROOT / "env/sandbox.py",
+        GYM_ROOT / "diagnostics/__init__.py",
         GYM_ROOT / "diagnostics/compare.py",
         GYM_ROOT / "diagnostics/runtime_identity.py",
         GYM_ROOT / "diagnostics/verify.py",
     )
     if config.display.hide_minimap:
-        files += (GYM_ROOT / "minimap/build.py", GYM_ROOT / "minimap/metadata.xml")
+        files += (
+            GYM_ROOT / "minimap/__init__.py",
+            GYM_ROOT / "minimap/build.py",
+            GYM_ROOT / "minimap/metadata.xml",
+        )
     sources = {path.relative_to(PROJECT_ROOT).as_posix(): path for path in files}
     # A third-party DLL can live anywhere; only its content belongs in the report.
-    sources["socket/core.dll"] = config.paths.luasocket
+    sources["socket/core.dll"] = resolve_nonprivate_path(
+        config.paths.luasocket, game_dir=config.paths.game_dir
+    )
     hashes = {}
     for name, path in sources.items():
-        with path.open("rb") as stream:
+        with open_regular(path) as (stream, _):
             hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
     return hashes
 
@@ -175,12 +200,12 @@ def render_settings(config: Config) -> dict:
     )
 
 
-def _require(condition, message):
+def _require(condition: object, message: str) -> None:
     if not condition:
         raise ValueError(message)
 
 
-def _unique_object(pairs):
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result = {}
     for key, value in pairs:
         _require(key not in result, f"duplicate JSON field: {key}")
@@ -188,61 +213,125 @@ def _unique_object(pairs):
     return result
 
 
-def _finite_number(text):
+def _finite_number(text: str) -> float:
     value = float(text)
     _require(math.isfinite(value), "non-finite JSON number")
     return value
 
 
-def _equal(actual, expected):
+def _decode_report(data: bytes) -> object:
+    try:
+        return json.loads(
+            data,
+            object_pairs_hook=_unique_object,
+            parse_float=_finite_number,
+            parse_constant=_finite_number,
+        )
+    except RecursionError as exc:
+        raise ValueError("excessive JSON nesting") from exc
+
+
+def _equal(actual: object, expected: object) -> bool:
     if type(actual) is not type(expected):
         return False
     if isinstance(expected, list):
-        return len(actual) == len(expected) and all(
-            _equal(a, b) for a, b in zip(actual, expected, strict=True)
+        items = cast(list[object], actual)
+        return len(items) == len(expected) and all(
+            _equal(a, b) for a, b in zip(items, expected, strict=False)
         )
     if isinstance(expected, dict):
-        return actual.keys() == expected.keys() and all(
-            _equal(actual[k], v) for k, v in expected.items()
+        fields = cast(dict[str, object], actual)
+        return fields.keys() == expected.keys() and all(
+            _equal(fields[k], v) for k, v in expected.items()
         )
     return actual == expected
 
 
-def _fields(record, expected, where):
-    _require(isinstance(record, dict), f"{where}: expected an object")
+def _object(record: object, where: str) -> dict:
+    if not isinstance(record, dict):
+        raise ValueError(f"{where}: expected an object")
+    return record
+
+
+def _fields(record: Mapping[str, object], expected: Mapping[str, object], where: str) -> None:
     for key, value in expected.items():
         _require(_equal(record.get(key), value), f"{where}: inconsistent {key}")
 
 
-def _ordered(record, keys, lower, upper, where):
+def _ordered(
+    record: Mapping[str, object], keys: Iterable[str], lower: int, upper: int, where: str
+) -> int:
     for key in keys:
         value = record.get(key)
-        _require(type(value) is int and lower <= value <= upper, f"{where}: invalid {key}")
+        if type(value) is not int or not lower <= value <= upper:
+            raise ValueError(f"{where}: invalid {key}")
         lower = value
     return lower
 
 
-def _frame(state, encoded_seed, where):
-    _require(isinstance(state, dict), f"{where}: missing frame")
-    _require(state.keys() <= _FRAME_KEYS, f"{where}: unexpected frame fields")
-    packet = ["FRAME"]
-    for field in FRAME_FIELDS:
-        value = state.get(field)
-        if field == "seed":
-            allowed = (str,)
-        elif field in ("x", "y", "vx", "vy"):
-            allowed = (int, float)
-        else:
-            allowed = (int,)
-        _require(type(value) in allowed, f"{where}: invalid frame field {field}")
-        packet.append(str(value))
-    try:
-        return decode_frame(packet, encoded_seed)
-    except ValueError as exc:
-        raise ValueError(f"{where}: {exc}") from exc
+def _reset_frame(raw: object, seed: str, run: int, where: str) -> Frame:
+    state = recorded_frame(raw, seed, where)
+    _fields(state, dict(run=run, step=0, stage=1, clear=1, extra_animation=0), where)
+    _require(state["tick"] >= 10, f"{where}: invalid reset tick")
+    _require(clean_reset(state), f"{where}: invalid initial player or residual input")
+    return state
 
 
-def _step(row, mask, instance, segment, old, old_ready, finished, pause_renders, where):
+def _step_ready(row: dict[str, object], old_ready: int, window: tuple[int, int], where: str) -> int:
+    ready = _ordered(
+        row, ("selected_ns", "dispatched_ns", "response_ns", "ready_ns"), *window, where
+    )
+    _require(ready > old_ready, f"{where}: sample time did not advance")
+    return ready
+
+
+def _check_escape(
+    row: dict[str, object], old: Frame, state: Frame, pause_renders: int, where: str
+) -> None:
+    transition = "resume" if old["paused"] else "pause"
+    _require(row.get("transition") == transition, f"{where}: inconsistent transition")
+    edge = row.get("escape_present")
+    if type(edge) is not int or not old["present"] < edge < state["present"]:
+        raise ValueError(f"{where}: invalid escape_present")
+    if transition == "pause" and state["present"] - edge < pause_renders:
+        raise ValueError(f"{where}: insufficient paused renders after Esc")
+
+
+def _check_gameplay_queries(state: Frame, mask: int, where: str) -> None:
+    # Beyond input pairing, controlled-room diagnostics require the native
+    # queries and a matching firing outcome.
+    shoot_queries = SHOOT_MASK if state["queried"] == DIRECTION_MASK else 0
+    pressed = CTRL | SPACE | shoot_queries
+    triggered = CTRL | SPACE | Q
+    _require(state["pressed_queried"] & pressed == pressed, f"{where}: missing pressed queries")
+    _require(
+        state["triggered_queried"] & triggered == triggered, f"{where}: missing trigger queries"
+    )
+    _require(
+        mask == ESC or state["fire_direction"] == _FIRE_DIRECTION[mask & shoot_queries],
+        f"{where}: unexpected shooting or release",
+    )
+
+
+def _step(
+    row: dict[str, object],
+    mask: int,
+    instance: str,
+    segment: str,
+    old: Frame,
+    old_ready: int,
+    window: tuple[int, int],
+    pause_renders: int,
+    where: str,
+) -> tuple[Frame, int]:
+    """Audit one recorded receipt against its source draw and the actual IV2 input."""
+    ready = _step_ready(row, old_ready, window, where)
+    state = recorded_frame(row.get("state"), old["seed"], where)
+    _fields(
+        state,
+        {"step": old["step"] + 1, **{k: old[k] for k in ("run", "character", "stage", "room")}},
+        where,
+    )
     _fields(
         row,
         {
@@ -252,15 +341,14 @@ def _step(row, mask, instance, segment, old, old_ready, finished, pause_renders,
             "source_ready_ns": old_ready,
             "source_tick": old["tick"],
             "source_present": old["present"],
-            "proposed": mask,
-            "selected": mask,
-            "dispatched": mask,
-            "received": mask,
+            **dict.fromkeys(("proposed", "selected", "dispatched", "received"), mask),
             "terminated": False,
             "truncated": False,
             "valid": True,
             "paired": True,
             "dropped": 0,
+            "intervening_renders": state["present"] - old["present"] - 1,
+            "paused": bool(state["paused"]),
         },
         where,
     )
@@ -268,186 +356,81 @@ def _step(row, mask, instance, segment, old, old_ready, finished, pause_renders,
         "reason" not in row and type(row.get("identical_pixels")) is bool,
         f"{where}: invalid step evidence",
     )
-    ready = _ordered(
-        row, ("selected_ns", "dispatched_ns", "response_ns", "ready_ns"), old_ready, finished, where
-    )
-    _require(ready > old_ready, f"{where}: sample time did not advance")
-    state = _frame(row.get("state"), old["seed"], where)
-    _fields(
-        state,
-        {
-            "run": old["run"],
-            "step": old["step"] + 1,
-            "character": old["character"],
-            "stage": old["stage"],
-            "room": old["room"],
-        },
-        where,
-    )
-    if state["paused"]:
-        _fields(state, {"red_hearts": old["red_hearts"], "soul_hearts": old["soul_hearts"]}, where)
     if mask == ESC:
-        transition = "resume" if old["paused"] else "pause"
-        _fields(row, {"transition": transition}, where)
-        edge = row.get("escape_present")
-        _require(
-            type(edge) is int and old["present"] < edge < state["present"],
-            f"{where}: invalid escape_present",
-        )
-        if transition == "pause":
-            _require(
-                state["present"] - edge >= pause_renders,
-                f"{where}: insufficient paused renders after Esc",
-            )
-    else:
-        _require(
-            "transition" not in row and "escape_present" not in row,
-            f"{where}: unexpected Esc transition evidence",
-        )
+        _check_escape(row, old, state, pause_renders, where)
+    elif "transition" in row or "escape_present" in row:
+        raise ValueError(f"{where}: unexpected Esc transition evidence")
+    if not check_step(old, state, mask)[1]:
+        if state["paused"]:
+            # Identify the changed resource in the diagnostic on failure only.
+            keys = ("red_hearts", "soul_hearts", *_RESOURCES)
+            _fields(state, {key: old[key] for key in keys}, where)
+        raise ValueError(f"{where}: invalid frame pairing or input receipts")
     if not state["paused"]:
-        shot = mask & SHOOT_MASK if state["queried"] == DIRECTION_MASK else 0
-        required = CTRL | SPACE
-        if state["queried"] == DIRECTION_MASK:
-            required |= SHOOT_MASK
-        _require(
-            state["pressed_queried"] & required == required,
-            f"{where}: missing pressed queries",
-        )
-        _require(
-            state["triggered_queried"] & (CTRL | SPACE | Q) == CTRL | SPACE | Q,
-            f"{where}: missing trigger queries",
-        )
-        _require(
-            mask == ESC or state["fire_direction"] == _FIRE_DIRECTION[shot],
-            f"{where}: unexpected shooting or release",
-        )
-    _fields(
-        row,
-        {
-            "intervening_renders": state["present"] - old["present"] - 1,
-            "paused": bool(state["paused"]),
-        },
-        where,
-    )
-    paired, valid = check_step(old, state, mask, pause_renders)
-    _require(paired and valid, f"{where}: invalid frame pairing or input receipts")
+        _check_gameplay_queries(state, mask, where)
     return state, ready
 
 
-def _is_sha256(value):
-    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
-
-
-def _isolation(result, control):
+def _isolation(result: Mapping[str, object], control: str) -> tuple[str, str, int, str, str]:
     instance = result.get("instance")
-    _require(
-        isinstance(instance, str) and _INSTANCE.fullmatch(instance),
-        f"{control}: invalid instance",
-    )
+    if not isinstance(instance, str) or not _INSTANCE.fullmatch(instance):
+        raise ValueError(f"{control}: invalid instance")
     isolation = result.get("isolation")
-    _require(isinstance(isolation, dict), f"{control}: missing isolation")
+    if not isinstance(isolation, dict):
+        raise ValueError(f"{control}: missing isolation")
     keys = ("display", "port", "prefix", "save_id")
-    display, port, prefix, save_id = (isolation.get(key) for key in keys)
-    _require(
-        isinstance(display, str) and re.fullmatch(r":(?:0|[1-9][0-9]*)", display),
-        f"{control}: invalid display",
-    )
-    _require(type(port) is int and 0 < port <= 65535, f"{control}: invalid port")
-    _require(
-        isinstance(prefix, str)
-        and prefix not in (".", "..")
-        and re.fullmatch(r"[a-zA-Z0-9_.-]+", prefix),
-        f"{control}: invalid prefix",
-    )
-    _require(_is_sha256(save_id), f"{control}: invalid save_id")
+    display = isolation.get("display")
+    if not isinstance(display, str) or not re.fullmatch(r":(?:0|[1-9][0-9]*)", display):
+        raise ValueError(f"{control}: invalid display")
+    port = isolation.get("port")
+    if type(port) is not int or not 0 < port <= 65535:
+        raise ValueError(f"{control}: invalid port")
+    prefix = isolation.get("prefix")
+    if (
+        not isinstance(prefix, str)
+        or prefix in (".", "..")
+        or not re.fullmatch(r"[a-zA-Z0-9_.-]+", prefix)
+    ):
+        raise ValueError(f"{control}: invalid prefix")
+    save_id = isolation.get("save_id")
+    if not is_digest(save_id):
+        raise ValueError(f"{control}: invalid save_id")
     _require(isolation.keys() == set(keys), f"{control}: unexpected isolation fields")
     return instance, display, port, prefix, save_id
 
 
-def _admission(proof, baseline_sha256, where):
-    """Check the path-free fields produced by the live RunVerifier."""
-    _require(_is_sha256(baseline_sha256), f"{where}: missing admission.baseline_sha256")
-    expected = {
-        "version": f"Binding of Isaac: Repentance {GAME_VERSION}",
-        "slot": 1,
-        "storage": "local",
-        "file": "persistentgamedata1.dat",
-        "native_loads": 2,
-        "chunks": 11,
-        "players": 1,
-        "character": 0,
-        "difficulty": 1,
-        "challenge": 0,
-        "greed": 0,
-        "controls": 1,
-        "paused": 0,
-        "unlocked": 637,
-        "baseline_sha256": baseline_sha256,
-    }
-    _fields(proof, expected, where)
-    other_fields = {
-        "instance",
-        "save_id",
-        "run",
-        "seed",
-        "tick",
-        "controller",
-        "replica_sha256",
-        "saved_difficulty",
-        "selection_line",
-        "new_run_line",
-        "log_bytes",
-        "log_sha256",
-    }
-    _require(proof.keys() == expected.keys() | other_fields, f"{where}: unexpected proof fields")
-    _ordered(proof, ("tick",), 10, 2**31 - 1, where)
-    _ordered(proof, ("controller",), 0, 2**31 - 1, where)
-    # The persisted menu selection and the current run difficulty are separate.
-    _ordered(proof, ("saved_difficulty",), 0, 1, where)
-    _ordered(proof, ("selection_line", "new_run_line", "log_bytes"), 1, sys.maxsize, where)
-    _require(proof["selection_line"] < proof["new_run_line"], f"{where}: start before slot load")
-    _require(proof["new_run_line"] < proof["log_bytes"], f"{where}: insufficient log_bytes")
-    instance = proof["instance"]
-    _require(
-        isinstance(instance, str) and _INSTANCE.fullmatch(instance), f"{where}: invalid instance"
+def _cold_start(
+    episode: dict, baseline_sha256: str | None, instance: str, save_id: str, where: str
+) -> dict:
+    if baseline_sha256 is None:
+        raise ValueError(f"{where}: missing admission.baseline_sha256")
+    return recorded_proof(
+        episode.get("cold_start"), baseline_sha256, instance, where, save_id=save_id
     )
-    for key in ("log_sha256", "replica_sha256", "save_id"):
-        _require(_is_sha256(proof[key]), f"{where}: invalid {key}")
 
 
-def _reset_admission(episode, state, baseline_sha256, last, seen_logs, where):
+def _reset_admission(
+    episode: dict, state: Frame, last: dict, seen_logs: set[str], where: str
+) -> dict:
     """Check each reset against its frame and the preceding native log summary."""
     where = f"{where} admission"
-    proof = episode.get("admission")
-    _admission(proof, baseline_sha256, where)
-    _fields(
-        proof,
-        {
-            "instance": last["instance"],
-            "save_id": last["save_id"],
-            "run": state["run"],
-            "seed": state["seed"],
-            "tick": state["tick"],
-            "controller": last["controller"],
-            "selection_line": last["selection_line"],
-        },
+    proof = recorded_proof(
+        episode.get("admission"),
+        last["baseline_sha256"],
+        last["instance"],
         where,
+        state=state,
+        save_id=last["save_id"],
     )
-    _require(
-        proof["new_run_line"] > last["new_run_line"]
-        and proof["log_bytes"] > last["log_bytes"]
-        and proof["log_sha256"] not in seen_logs,
-        f"{where}: native log did not advance",
-    )
-    seen_logs.add(proof["log_sha256"])
+    check_log_advance(last, proof, seen_logs, where)
     return proof
 
 
-def _control(report, control, sources, runtime, config):
+def _control(report, control, seed: str, sources, runtime, config: Config):
     result = report.get(control)
     _require(isinstance(result, dict), f"missing {control} evidence")
     _fields(
-        result.get("metadata"),
+        _object(result.get("metadata"), f"{control} metadata"),
         {
             "training_eligible": False,
             "control": control,
@@ -470,73 +453,36 @@ def _control(report, control, sources, runtime, config):
         isinstance(episodes, list) and len(episodes) == len(SCRIPTS),
         f"{control}: wrong number of episodes",
     )
-    seed = game_seed(report["seed"])
     baseline_sha256 = config.admission.baseline_sha256
     pause_renders = config.display.pause_renders
     ready, finished = report["started_ns"], report["finished_ns"]
-    previous, starts, effects = None, {}, {}
+    previous_present, starts, effects = 0, {}, {}
     last_admission, seen_logs = None, set()
     step_intervals = []
     for index, (episode, script) in enumerate(zip(episodes, SCRIPTS, strict=True)):
         where = f"{control} episode {index + 1}"
-        _require(isinstance(episode, dict), f"{where}: expected an object")
+        episode = _object(episode, where)
         rows = episode.get("rows")
-        _require(isinstance(rows, list) and len(rows) == len(script), f"{where}: incomplete script")
+        if not isinstance(rows, list) or len(rows) != len(script):
+            raise ValueError(f"{where}: incomplete script")
         ready = _ordered(episode, ("ready_ns",), ready + 1, finished, where)
-        state = _frame(episode.get("start"), seed, where)
-        _require(state["run"] >= 2 and state["tick"] >= 10, f"{where}: invalid reset")
-        if previous is None:
-            _require(state["run"] == 2, f"{where}: invalid first reset run")
-            cold_where = f"{where} cold_start"
-            last_admission = episode.get("cold_start")
-            _admission(last_admission, baseline_sha256, cold_where)
-            _fields(
-                last_admission, {"run": 1, "instance": instance, "save_id": save_id}, cold_where
-            )
-            cold_seed = last_admission["seed"]
-            _require(
-                isinstance(cold_seed, str) and re.fullmatch(r"[A-Z0-9]{4} [A-Z0-9]{4}", cold_seed),
-                f"{cold_where}: invalid seed",
+        run = index + 2
+        state = _reset_frame(episode.get("start"), seed, run, where)
+        if last_admission is None:
+            last_admission = _cold_start(
+                episode, baseline_sha256, instance, save_id, f"{where} cold_start"
             )
             seen_logs.add(last_admission["log_sha256"])
         else:
             _require("cold_start" not in episode, f"{where}: repeated cold_start")
             _require(
-                state["run"] == previous["run"] + 1 and state["present"] > previous["present"],
+                state["present"] > previous_present,
                 f"{where}: invalid run or present boundary",
             )
-        last_admission = _reset_admission(
-            episode, state, baseline_sha256, last_admission, seen_logs, where
-        )
-        segment = f"{instance}:{state['run']}"
+        last_admission = _reset_admission(episode, state, last_admission, seen_logs, where)
+        segment = f"{instance}:{run}"
         _fields(episode, {"segment": segment}, where)
-        _fields(
-            state,
-            {
-                "step": 0,
-                "stage": 1,
-                "clear": 1,
-                "fire_direction": -1,
-                "character": 0,
-                "controls": 1,
-                "queried": 0,
-                "received": 0,
-                "interim_queried": 0,
-                "interim_received": 0,
-                "input_tick": 0,
-                "pressed_queried": 0,
-                "pressed_received": 0,
-                "triggered_queried": 0,
-                "triggered_received": 0,
-                "buttons": 0,
-                "held_shoot": 0,
-                "extra_animation": 0,
-                "frozen_renders": 0,
-                "paused": 0,
-            },
-            where,
-        )
-        _require(state["bombs"] > 0, f"{where}: starting scene has no bombs")
+        _fields(state, {"fire_direction": -1}, where)
         items = script in ITEM_SCRIPTS
         if items:
             _fields(state, {"active": 34, "charge": 3, "card": 2, "pill": 0, "bombs": 1}, where)
@@ -567,23 +513,27 @@ def _control(report, control, sources, runtime, config):
                 segment,
                 state,
                 ready,
-                finished,
+                (ready, finished),
                 pause_renders,
                 step_where,
             )
             step_intervals.append((row["dispatched_ns"], row["response_ns"]))
-            if not has_bomb:
-                _fields(
-                    state, {"bombs": episode["start"]["bombs"]}, f"{step_where} native inventory"
-                )
-            if not items:
-                if mask == ESC:
+            if mask == ESC:
+                # check_step already binds paused resources to the preceding draw.
+                if not state["paused"]:
                     _fields(
                         state,
                         {key: episode["start"][key] for key in _RESOURCES},
                         f"{step_where} native inventory",
                     )
-                else:
+            else:
+                if not has_bomb:
+                    _fields(
+                        state,
+                        {"bombs": episode["start"]["bombs"]},
+                        f"{step_where} native inventory",
+                    )
+                if not items:
                     _check_native(state, number, uses_d6, step_where)
             fire = None if mask == ESC else state["fire_direction"]
             effects[index + 1, number] = (fire, *(state[k] for k in _EFFECTS))
@@ -591,7 +541,7 @@ def _control(report, control, sources, runtime, config):
             _check_movement(BASE_ACTIONS[index], rows[3]["state"], where)
         elif script == _SWITCH:
             for last in (19, 33):
-                _check_movement(script[last], rows[last]["state"], f"{where} step {last + 1}")
+                _check_movement(_SWITCH[last], rows[last]["state"], f"{where} step {last + 1}")
         elif script in _BUTTON_SCRIPTS:
             _check_function_button(script[1], episode, where)
         elif items:
@@ -606,25 +556,25 @@ def _control(report, control, sources, runtime, config):
                     and all(r["state"]["bombs"] == 0 for r in rows[offset + 1 :]),
                     f"{where}: combined E press did not place one bomb",
                 )
-        previous = state
+        previous_present = state["present"]
     return isolation, starts, effects, step_intervals
 
 
-def _steps_overlap(first, second):
+def _steps_overlap(first: Iterable[tuple[int, int]], second: Iterable[tuple[int, int]]) -> bool:
     """Scan both ordered receipt streams; touching endpoints are not concurrent."""
-    first, second = iter(first), iter(second)
-    left, right = next(first, None), next(second, None)
+    left_steps, right_steps = iter(first), iter(second)
+    left, right = next(left_steps, None), next(right_steps, None)
     while left is not None and right is not None:
         if max(left[0], right[0]) < min(left[1], right[1]):
             return True
         if left[1] <= right[1]:
-            left = next(first, None)
+            left = next(left_steps, None)
         else:
-            right = next(second, None)
+            right = next(right_steps, None)
     return False
 
 
-def _check_movement(mask, hold, where):
+def _check_movement(mask: int, hold: Frame, where: str) -> None:
     # A matching pair of controllers that ignore all inputs is not a pass.
     dx = bool(mask & 8) - bool(mask & 2)
     dy = bool(mask & 4) - bool(mask & 1)
@@ -632,7 +582,7 @@ def _check_movement(mask, hold, where):
         _require((value > 0) - (value < 0) == sign, f"{where}: unexpected movement")
 
 
-def _check_native(state, number, uses_d6, where):
+def _check_native(state: Frame, number: int, uses_d6: bool, where: str) -> None:
     """Keep suppressed shooting confined to the native D6 animation."""
     using = uses_d6 and number >= 2
     animation = using and number < 20
@@ -714,18 +664,18 @@ def _check_items(script, rows, where):
     )
 
 
-def check_comparison(report, config: Config):
+def check_comparison(report: dict, config: Config) -> list[dict]:
     """Require matching starts, input receipts and effects for every candidate and switch."""
     _fields(report, {"task": "compare", "training_eligible": False}, "report")
-    game_seed(report.get("seed"))
+    seed = game_seed(report.get("seed"))
     started = _ordered(report, ("started_ns",), 1, sys.maxsize, "report")
     _ordered(report, ("finished_ns",), started + 1, sys.maxsize, "report")
     _require("error" not in report, "comparison reported an execution error")
     runtime = runtime_identity(config)
     sources = source_hashes(config)
-    mod, start, effects, mod_steps = _control(report, "mod", sources, runtime, config)
+    mod, start, effects, mod_steps = _control(report, "mod", seed, sources, runtime, config)
     keyboard, other_start, other_effects, keyboard_steps = _control(
-        report, "keyboard", sources, runtime, config
+        report, "keyboard", seed, sources, runtime, config
     )
     _require(
         all(a != b for a, b in zip(mod, keyboard, strict=True)),
@@ -752,27 +702,46 @@ def check_comparison(report, config: Config):
     return [{**describe(mask), "enabled": True} for mask in CANDIDATES]
 
 
+def _read_report(path: Path, label: str, config: Config) -> bytes:
+    target = resolve_nonprivate_path(path, game_dir=config.paths.game_dir)
+    error = f"expected a regular local {label} report"
+    _require(not path.is_symlink(), error)
+    try:
+        with open_regular(target) as (stream, _):
+            data = stream.read(MAX_REPORT_BYTES + 1)
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise ValueError(error) from exc
+    _require(len(data) <= MAX_REPORT_BYTES, f"{label} report exceeds 4 MiB")
+    return data
+
+
+def _verified_comparison(data: bytes, config: Config) -> dict:
+    """Return the exact report whose controllers, dependencies and action table passed review."""
+    report = _object(_decode_report(data), "report")
+    _require(report.get("passed") is True, "report: inconsistent passed")
+    table = check_comparison(report, config)
+    _require(_equal(report.get("actions"), table), "reported actions differ from raw comparison")
+    return report
+
+
+def verified_evidence(config: Config) -> dict:
+    """Bind the runtime, sources and digest to a single verified action report."""
+    data = _read_report(config.paths.action_report, "comparison", config)
+    report = _verified_comparison(data, config)
+    # Both controllers matched the same runtime and sources in check_comparison.
+    metadata = report["mod"]["metadata"]
+    return dict(
+        runtime_identity=metadata["runtime_identity"],
+        sources=metadata["sources"],
+        comparison_sha256=hashlib.sha256(data).hexdigest(),
+    )
+
+
 def verified_actions(
     path: Path | str | None = None, *, config: Config | str | Path | None = None
 ) -> tuple[int, ...]:
     """Validate a local comparison before returning the approved masks in binding order."""
     cfg = load_config(config)
     path = cfg.paths.action_report if path is None else Path(path)
-    check_private_path(path)
-    _require(path.is_file() and not path.is_symlink(), f"expected a local action report: {path}")
-    with path.open("rb") as stream:
-        data = stream.read(MAX_REPORT_BYTES + 1)
-    _require(len(data) <= MAX_REPORT_BYTES, "comparison exceeds 4 MiB")
-    try:
-        report = json.loads(
-            data,
-            object_pairs_hook=_unique_object,
-            parse_float=_finite_number,
-            parse_constant=_finite_number,
-        )
-    except RecursionError as exc:
-        raise ValueError("excessive JSON nesting") from exc
-    _fields(report, {"passed": True}, "report")
-    table = check_comparison(report, cfg)
-    _require(_equal(report.get("actions"), table), "reported actions differ from raw comparison")
-    return tuple(row["mask"] for row in table)
+    _verified_comparison(_read_report(path, "comparison", cfg), cfg)
+    return CANDIDATES

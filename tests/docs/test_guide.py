@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-DOCUMENTS = ("README.md", "docs/isaac-env.md", "THIRD_PARTY.md")
+DOCUMENTS = ("README.md", "docs/isaac-env.md", "docs/pretraining.md", "THIRD_PARTY.md")
 FENCE = re.compile(r"^( *)(`{3,}|~{3,})(.*)$")
 LINK = re.compile(r"!?\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)")
 REFERENCE = re.compile(r"^\s*\[([^]]+)\]:\s*(?:<([^>]+)>|(\S+))", re.MULTILINE)
@@ -165,7 +165,11 @@ def test_documented_environment_api_is_importable() -> None:
 
 def test_guide_project_imports_and_module_commands_resolve() -> None:
     """Check the illustrated paths without executing the examples or starting a game."""
-    guide = ROOT / "docs/isaac-env.md"
+    for relative in DOCUMENTS:
+        _check_project_references(ROOT / relative)
+
+
+def _check_project_references(guide: Path) -> None:
     for language, code, line in document_blocks(guide, guide.read_text(encoding="utf-8")):
         if language in {"python", "py"}:
             for node in ast.walk(ast.parse(code)):

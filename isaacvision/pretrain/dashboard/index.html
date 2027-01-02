@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>IsaacVision · 训练监控</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="IsaacVision 训练监控"><span class="brand-mark">IV</span><span><strong>IsaacVision</strong><small>训练运行监控</small></span></a>
+    <div class="top-meta"><span id="connection-state" class="status-pill" data-tone="muted"><i></i>正在连接</span><span id="run-label" class="run-id">等待运行信息</span></div>
+  </header>
+  <main class="dashboard">
+    <section class="hero panel" aria-labelledby="overview-title">
+      <div class="section-heading hero-heading"><div><p class="eyebrow">LIVE · READ ONLY</p><h1 id="overview-title">训练总览</h1><span id="recipe-label" class="section-note">配方 —</span></div><div class="stage-wrap"><span class="muted-label">当前阶段</span><strong id="stage-label">等待数据</strong></div></div>
+      <div class="overview-grid">
+        <article class="metric primary"><span>已运行</span><strong id="metric-seconds">待测</strong><small id="budget-seconds">预算 —</small></article>
+        <article class="metric"><span>片段</span><strong id="metric-segments">待测</strong><small id="budget-segments">预算 —</small></article>
+        <article class="metric"><span>任务交互步</span><strong id="metric-steps">待测</strong><small id="budget-steps">预算 —</small></article>
+        <article class="metric"><span>优化更新</span><strong id="metric-updates">待测</strong><small id="budget-updates">预算 —</small></article>
+        <article class="metric"><span>有效步率</span><strong id="metric-throughput">待测</strong><small>步 / 秒</small></article>
+        <article class="metric"><span>更新率</span><strong id="metric-update-rate">待测</strong><small>次 / 秒</small></article>
+        <article class="metric"><span>等料 / 背压</span><strong id="metric-wait">待测</strong><small id="metric-backpressure">背压 —</small></article>
+        <article class="metric"><span>可用内存</span><strong id="metric-memory-free">待测</strong><small id="metric-memory-used">已用 —</small></article>
+      </div>
+      <p id="heartbeat-label" class="heartbeat-line">等待心跳</p>
+      <div id="persistent-alerts" class="alert-stack" aria-live="polite"><div class="empty-inline">暂无告警数据</div></div>
+    </section>
+
+    <section class="panel" aria-labelledby="pipeline-title"><div class="section-heading"><div><p class="eyebrow">FLOW</p><h2 id="pipeline-title">数据流水线</h2></div><span id="pipeline-summary" class="section-note">等待状态快照</span></div><div id="pipeline-list" class="pipeline-list"><div class="empty-state">暂无流水线数据</div></div></section>
+
+    <section class="panel" aria-labelledby="streams-title"><div class="section-heading"><div><p class="eyebrow">VERIFIED PREVIEW</p><h2 id="streams-title">实时画面</h2></div><span id="stream-summary" class="section-note">仅显示新鲜、已核验帧</span></div><div id="stream-grid" class="stream-grid"><div class="empty-state">等待实例连接</div></div></section>
+
+    <section class="panel" aria-labelledby="curves-title"><div class="section-heading"><div><p class="eyebrow">OPTIMIZATION</p><h2 id="curves-title">已提交训练更新</h2></div><label class="axis-control">横轴<select id="curve-axis" aria-label="曲线横轴"><option value="step">优化步</option><option value="seconds">墙钟时间</option></select></label></div><div class="loss-summary"><span>初始损失 <strong id="initial-loss">待测</strong></span><span>排错后损失 <strong id="debug-loss">待测</strong></span><span>模型预览耗时 <strong id="preview-ms">待测</strong></span><span>最近真实训练步 <strong id="model-step">待测</strong></span></div><div id="curve-legend" class="curve-legend"></div><div id="curve-chart" class="curve-chart"><div class="empty-state">暂无曲线数据</div></div><div id="curve-footnote" class="chart-footnote">仅显示不超过最近已提交真实训练步的数据；缺失值不会补造。</div></section>
+
+    <section class="lower-grid">
+      <section class="panel" aria-labelledby="quality-title"><div class="section-heading"><div><p class="eyebrow">COVERAGE</p><h2 id="quality-title">目标分布与独立评测</h2></div><span class="section-note">公开目标 / 布局</span></div><h3 class="subheading">训练与覆盖</h3><div class="table-wrap"><table><thead><tr><th>场景</th><th>目标</th><th>HUD 条件</th><th>布局</th><th>范围</th><th>目标占比</th><th>实际占比</th><th>步数</th><th>去重步</th><th>独立来源</th><th>拒绝 / 缺口</th></tr></thead><tbody id="quality-body"><tr><td colspan="11" class="table-empty">暂无质量覆盖数据</td></tr></tbody></table></div><h3 class="subheading">独立闭环评测</h3><div class="table-wrap"><table><thead><tr><th>场景</th><th>目标</th><th>HUD 条件</th><th>布局</th><th>范围</th><th>评测步数</th><th>去重步</th><th>完成 / 尝试</th><th>误触 / 停止</th><th>恢复步</th><th>独立来源</th></tr></thead><tbody id="evaluation-body"><tr><td colspan="11" class="table-empty">暂无独立评测数据</td></tr></tbody></table></div></section>
+      <section class="panel resource-panel" aria-labelledby="resource-title"><div class="section-heading"><div><p class="eyebrow">SYSTEM</p><h2 id="resource-title">资源与事件</h2></div></div><div id="resource-grid" class="resource-grid"><span class="empty-inline">等待资源指标</span></div><h3 class="subheading">资源趋势</h3><div id="resource-chart" class="resource-chart"><div class="empty-inline">暂无资源趋势</div></div><h3 class="subheading">预览计数器</h3><div id="counter-grid" class="resource-grid"><span class="empty-inline">等待预览计数器</span></div><h3 class="subheading">脱敏事件</h3><div id="event-list" class="event-list"><div class="empty-inline">暂无事件</div></div></section>
+    </section>
+  </main>
+  <dialog id="stream-dialog" class="stream-dialog" aria-label="放大实时画面"><div class="dialog-head"><strong id="dialog-title">实时画面</strong><button id="dialog-close" class="icon-button" type="button" aria-label="关闭放大画面">×</button></div><div id="dialog-content"></div></dialog>
+  <footer>本机只读监控 · 页面不提供训练控制、命令或文件访问</footer>
+</body>
+</html>

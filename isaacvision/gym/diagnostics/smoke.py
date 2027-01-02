@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Iterator
 from pathlib import Path
 
-from ..bridge.protocol import game_seed
+from ..bridge.protocol import encode_seed
 from ..config import Config
 from . import replay, throughput, timing
-from .verify import GAME_VERSION, _fields, _frame, _step, render_settings
+from .verify import (
+    GAME_VERSION,
+    MAX_REPORT_BYTES,
+    _decode_report,
+    _fields,
+    _object,
+    _ordered,
+    _reset_frame,
+    _step,
+    render_settings,
+)
 
 _ESC_STEPS = 4
 _REPLAY_FRAMES = 6
@@ -15,12 +27,13 @@ _INSTANCES = 2
 _STEPS_PER_INSTANCE = 20
 
 
-def _read_report(path: Path) -> dict:
+def _read_report(path: Path, limit: int) -> dict:
+    path = replay._absolute_path(path)
     with replay._directory(path.parent) as parent:
-        data = replay._read_regular(parent, path.name, timing._MAX_REPORT_BYTES)
+        data = replay._read_regular(parent, path.name, limit)
     try:
-        report = throughput._decode(data)
-    except (ValueError, RecursionError) as exc:
+        report = _decode_report(data)
+    except ValueError as exc:
         raise ValueError(f"{path.name} contains invalid JSON") from exc
     if not isinstance(report, dict):
         raise ValueError(f"{path.name} must contain a JSON object")
@@ -54,11 +67,19 @@ def _timing_receipts(report: dict, config: Config, steps: int) -> None:
         "timing report",
     )
     plan = timing._plan(config.runtime.comparison_seed, steps)
+    previous_close = _ordered(
+        report,
+        ("open_called_ns", "action_report_verified_ns", "open_returned_ns"),
+        1,
+        sys.maxsize,
+        "timing launch",
+    )
     for index, (episode, (group, seed, masks)) in enumerate(
         zip(report["episodes"], plan, strict=True), 2
     ):
         instance = report["instance"]
         segment = f"{instance}:{index}"
+        episode = _object(episode, "timing episode")
         _fields(
             episode,
             dict(
@@ -73,25 +94,51 @@ def _timing_receipts(report: dict, config: Config, steps: int) -> None:
         rows = episode["attempts"]
         if len(rows) != len(masks):
             raise ValueError(f"timing {group}: incomplete attempts")
-        state = _frame(episode["start"], game_seed(seed), "timing reset")
+        state = _reset_frame(episode["start"], encode_seed(seed), index, "timing reset")
+        previous_return = _ordered(
+            episode,
+            ("reset_called_ns", "ready_ns", "reset_returned_ns"),
+            previous_close,
+            sys.maxsize,
+            "timing reset",
+        )
         ready = episode["ready_ns"]
-        for number, (row, mask) in enumerate(zip(rows, masks, strict=True), 1):
+        for number, (row, mask) in enumerate(zip(rows, masks, strict=False), 1):
             label = f"timing {group} step {number}"
+            row = _object(row, label)
             _fields(row, dict(requested=mask, outcome="validated"), label)
+            previous_return = _ordered(
+                row,
+                ("decision_ns", "called_ns", "returned_ns"),
+                previous_return,
+                sys.maxsize,
+                label,
+            )
             state, ready = _step(
-                dict(row["receipt"], instance=instance, segment=segment),
+                {"instance": instance, "segment": segment, **row["receipt"]},
                 mask,
                 instance,
                 segment,
                 state,
                 ready,
-                row["returned_ns"],
+                (row["called_ns"], previous_return),
                 config.display.pause_renders,
                 label,
             )
+        boundary = _object(episode["boundary"], "timing boundary")
+        previous_close = _ordered(
+            boundary, ("at_ns",), previous_return, sys.maxsize, "timing boundary"
+        )
+    _ordered(
+        report,
+        ("close_called_ns", "close_returned_ns", "game_finished_ns"),
+        previous_close,
+        sys.maxsize,
+        "timing shutdown",
+    )
 
 
-def _expected_replay(report: dict):
+def _expected_replay(report: dict) -> Iterator[dict]:
     """Derive the sampled records from validated episodes independently of the recorder."""
     for group in ("scripted", "random"):
         episode = next(ep for ep in report["episodes"] if ep["group"] == group)
@@ -128,15 +175,13 @@ def check_timing(config: Config, directory: Path) -> dict:
     trace = directory / "timing-replay"
     steps = timing.MIN_STEPS
     try:
-        passed = timing.run_timing(config, steps=steps, output=output, replay=trace)
+        timing.run_timing(config, steps=steps, output=output, replay=trace)
     except (RuntimeError, ValueError) as exc:
         raise ValueError(f"timing run failed: {exc}") from exc
-    if passed is not True:
-        raise ValueError("timing run failed; see timing.json for failure details")
 
-    report = _read_report(output)
+    report = _read_report(output, timing._MAX_REPORT_BYTES)
     if report.get("passed") is not True:
-        raise ValueError("timing.json does not report success")
+        raise ValueError("timing run failed; timing.json does not report success")
     _check_counts(report, "timing.json", requested_steps=steps)
     try:
         _timing_receipts(report, config, steps)
@@ -168,26 +213,23 @@ def check_timing(config: Config, directory: Path) -> dict:
         raise ValueError("timing.json does not report a verified replay")
 
     try:
-        _fields(
-            replay.metadata(trace),
-            dict(
-                task="timing",
-                game=GAME_VERSION,
-                training_eligible=False,
-                size=list(config.display.size),
-                hide_minimap=config.display.hide_minimap,
-                groups=recorded_replay.get("groups"),
-            ),
-            "timing replay",
-        )
-        rgb_frames = 0
-        for (record, rgb), expected in zip(
-            replay.frames(trace), _expected_replay(report), strict=True
-        ):
-            _fields(record, expected, "timing replay")
-            if expected["kind"] != "close":
-                timing._check_rgb(rgb, (config.display.height, config.display.width, 3))
-                rgb_frames += 1
+        with replay.open_trace(trace) as (metadata, frames):
+            _fields(
+                metadata,
+                dict(
+                    task="timing",
+                    game=GAME_VERSION,
+                    training_eligible=False,
+                    size=list(config.display.size),
+                    hide_minimap=config.display.hide_minimap,
+                    groups=recorded_replay.get("groups"),
+                ),
+                "timing replay",
+            )
+            rgb_frames = 0
+            for (record, rgb), expected in zip(frames, _expected_replay(report), strict=True):
+                _fields(record, expected, "timing replay")
+                rgb_frames += rgb is not None
     except ValueError as exc:
         raise ValueError(f"timing replay reread failed: {exc}") from exc
     if rgb_frames != _REPLAY_FRAMES:
@@ -211,19 +253,14 @@ def check_throughput(config: Config, directory: Path) -> dict:
         raise ValueError(f"throughput run failed: {exc}") from exc
 
     try:
-        metrics = throughput.verify_report(output, config=config)
+        report = _read_report(output, MAX_REPORT_BYTES)
+        throughput.verify_published(report, config)
     except (RuntimeError, ValueError) as exc:
         raise ValueError(f"throughput report verification failed: {exc}") from exc
-    # The verifier recomputes strict overlap for multi-instance reports, but
-    # returns only metrics. Confirm the exact smoke workload as well.
-    report = _read_report(output)
     _check_counts(
         report, "throughput.json", instances=_INSTANCES, steps_per_instance=_STEPS_PER_INSTANCE
     )
     steps = _INSTANCES * _STEPS_PER_INSTANCE
-    _check_counts(
-        metrics, "throughput metrics", requested_steps=steps, validated_steps=steps, failed_steps=0
-    )
     return dict(
         instances=_INSTANCES, requested_steps=steps, validated_steps=steps, strict_overlap=True
     )

@@ -239,6 +239,18 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(manifest["size"], [31, 19])
         self.assertEqual(len(list(frames(path))), 2)
 
+    def test_only_the_first_frame_establishes_an_undeclared_size(self):
+        path = self.root / "trace"
+        with (
+            patch.object(replay, "validate_size", wraps=replay.validate_size) as validate,
+            Recorder(path, self.meta, max_bytes=2**20) as recorder,
+        ):
+            recorder.append({"kind": "reset"}, self.rgb)
+            recorder.append({"kind": "step"}, self.rgb)
+            with self.assertRaisesRegex(ValueError, "RGB image size"):
+                recorder.append({"kind": "step"}, self.rgb[:, :-1])
+            validate.assert_called_once_with(31, 19)
+
     def test_legacy_manifest_uses_metadata_or_infers_size(self):
         for meta in (self.meta, {**self.meta, "size": [31, 19]}):
             with self.subTest(meta=meta):
@@ -456,6 +468,19 @@ class ReplayTests(unittest.TestCase):
         (path / "records" / "000000.json").write_text('{"kind":"close"}', encoding="utf-8")
         with self.assertRaises(ValueError):
             list(frames(path))
+
+    def test_rgb_is_rechecked_before_yielding_each_frame(self):
+        path = self.root / "trace"
+        with Recorder(path, self.meta, max_bytes=8_000_000) as recorder:
+            recorder.append({"kind": "reset"}, self.rgb)
+            recorder.append({"kind": "step"}, self.rgb ^ 255)
+
+        rgb = path / "rgb"
+        with contextlib.closing(frames(path)) as stream:
+            next(stream)
+            (rgb / "000001.png").write_bytes((rgb / "000000.png").read_bytes())
+            with self.assertRaisesRegex(ValueError, "RGB integrity check failed"):
+                next(stream)
 
     def test_cli_exports_selected_frame(self):
         path = self.root / "trace"

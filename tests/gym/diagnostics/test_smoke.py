@@ -103,6 +103,22 @@ def test_timing_failed_run_leaves_report(config, tmp_path, monkeypatch):
     assert not (tmp_path / "timing-replay").exists()
 
 
+def test_timing_rereads_metadata_and_frames_from_one_verified_trace(
+    config, tmp_path, monkeypatch, timing_game
+):
+    run = timing.run_timing
+    reread = Mock(wraps=smoke.replay._load)
+
+    def track_after_publication(*args, **kwargs):
+        passed = run(*args, **kwargs)
+        monkeypatch.setattr(smoke.replay, "_load", reread)
+        return passed
+
+    monkeypatch.setattr(timing, "run_timing", track_after_publication)
+    assert smoke.check_timing(config, tmp_path)["replay_rgb_frames"] == 6
+    reread.assert_called_once()
+
+
 def test_timing_rejects_a_replay_from_another_minimap_mode(config, tmp_path, monkeypatch):
     hidden = config.with_minimap(True)
     _install_fake(monkeypatch, hidden)
@@ -133,7 +149,27 @@ def test_replay_with_valid_digests_cannot_reverse_two_steps(
 
 
 @pytest.mark.parametrize(
-    "defect", ["gameplay", "escape", "replay", "binding", "receipt", "missing", "groups", "failure"]
+    "defect",
+    [
+        "gameplay",
+        "escape",
+        "replay",
+        "binding",
+        "receipt",
+        "foreign_segment",
+        "foreign_instance",
+        "early",
+        "overlap",
+        "reset_overlap",
+        "malformed_boundary",
+        "premature_close",
+        "fractional_close",
+        "reversed_shutdown",
+        "reversed_launch",
+        "missing",
+        "groups",
+        "failure",
+    ],
 )
 def test_timing_checks_published_evidence(config, tmp_path, monkeypatch, timing_game, defect):
     run = timing.run_timing
@@ -149,6 +185,29 @@ def test_timing_checks_published_evidence(config, tmp_path, monkeypatch, timing_
             report["evidence"]["comparison_sha256"] = "0" * 64
         elif defect == "receipt":
             report["episodes"][1]["attempts"][2]["receipt"]["received"] ^= 1
+        elif defect in ("foreign_segment", "foreign_instance"):
+            key = defect.removeprefix("foreign_")
+            report["episodes"][1]["attempts"][2]["receipt"][key] = "other"
+        elif defect == "early":
+            row = report["episodes"][1]["attempts"][2]
+            row["receipt"]["selected_ns"] = row["called_ns"] - 1
+        elif defect == "overlap":
+            rows = report["episodes"][1]["attempts"]
+            rows[2]["decision_ns"] = rows[1]["returned_ns"] - 1
+        elif defect == "reset_overlap":
+            first, second = report["episodes"][:2]
+            second["reset_called_ns"] = first["boundary"]["at_ns"] - 1
+        elif defect == "malformed_boundary":
+            report["episodes"][1]["boundary"] = []
+        elif defect == "premature_close":
+            episode = report["episodes"][-1]
+            episode["boundary"]["at_ns"] = episode["attempts"][-1]["returned_ns"] - 1
+        elif defect == "fractional_close":
+            report["close_called_ns"] = float(report["close_called_ns"])
+        elif defect == "reversed_shutdown":
+            report["close_returned_ns"] = report["close_called_ns"] - 1
+        elif defect == "reversed_launch":
+            report["action_report_verified_ns"] = report["open_called_ns"] - 1
         elif defect == "missing":
             report["episodes"][0]["attempts"].pop()
         elif defect == "groups":
@@ -168,6 +227,16 @@ def test_timing_checks_published_evidence(config, tmp_path, monkeypatch, timing_
         "replay": "timing replay reread failed",
         "binding": "inconsistent evidence",
         "receipt": "inconsistent received",
+        "foreign_segment": "inconsistent segment",
+        "foreign_instance": "inconsistent instance",
+        "early": "invalid selected_ns",
+        "overlap": "invalid decision_ns",
+        "reset_overlap": "invalid reset_called_ns",
+        "malformed_boundary": "timing boundary: expected an object",
+        "premature_close": "invalid at_ns",
+        "fractional_close": "invalid close_called_ns",
+        "reversed_shutdown": "invalid close_returned_ns",
+        "reversed_launch": "invalid action_report_verified_ns",
         "missing": "incomplete attempts",
         "groups": "inconsistent groups",
         "failure": "inconsistent failures",
@@ -199,6 +268,20 @@ def test_throughput_checks_published_evidence(
     output = tmp_path / "throughput.json"
     run.assert_called_once_with(config, instances=2, steps=20, output=output)
     assert json.loads(output.read_text(encoding="utf-8")) == report
+
+
+def test_throughput_cannot_use_different_sources_from_its_comparison(
+    config, tmp_path, monkeypatch, synthetic_throughput
+):
+    changed = {"synthetic": "e" * 64}
+    synthetic_throughput["evidence"]["sources"] = changed
+    for session in synthetic_throughput["sessions"]:
+        session["evidence"]["sources"] = changed
+    _publish_synthetic_run(monkeypatch, synthetic_throughput)
+    # The comparison can be checked against the original source snapshot only.
+    monkeypatch.setattr(throughput, "source_hashes", lambda cfg: changed)
+    with pytest.raises(ValueError, match="inconsistent evidence"):
+        smoke.check_throughput(config, tmp_path)
 
 
 def test_throughput_worker_failure_is_not_retried(config, tmp_path, monkeypatch):

@@ -14,7 +14,7 @@ import numpy as np
 from lupa.lua53 import LuaRuntime
 
 from isaacvision.gym.bridge.actions import CTRL, ESC, FUNCTION_MASK, SPACE, E, Q
-from isaacvision.gym.bridge.protocol import game_seed
+from isaacvision.gym.bridge.protocol import FRAME_FIELDS, game_seed
 from isaacvision.gym.env import IsaacEnv
 
 INSTANCE = "0123456789abcdef0123456789abcdef"
@@ -78,7 +78,7 @@ class _FakeWindow:
 class _LuaPeer:
     """Run the actual mod with an in-memory LuaSocket facade over a socketpair."""
 
-    def __init__(self, window, control, *, admitted=False, bootstrap=False):
+    def __init__(self, window, control, *, admitted=False, bootstrap=False, public_hud=False):
         self.client, self.peer = socket.socketpair()
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.client.settimeout(3)
@@ -124,6 +124,16 @@ class _LuaPeer:
           GetPill=function(_, slot) if slot == 0 then return 0 end end
         }""")
         self.player = player
+        if public_hud:
+            self.game.GetHUD = self.lua.eval(
+                "function() return {IsVisible=function() return true end} end"
+            )
+            self.game.GetSeeds = self.lua.eval("""function() return {
+                GetStartSeedString=function() return SEED end,
+                HasSeedEffect=function() return false end} end""")
+            player.GetNumGigaBombs = lambda _: 0
+            player.GetNumKeys = lambda _: int(self.frame == 30)
+            player.GetNumCoins = lambda _: 0
         player.IsDead = lambda _: self.dead
         player.IsExtraAnimationFinished = lambda _: not self.animation
         self.bootstrap = bootstrap
@@ -206,6 +216,7 @@ class _LuaPeer:
             "IV_INSTANCE": INSTANCE,
             "IV_CONTROL": control,
             "IV_ADMISSION": "1" if admitted else "0",
+            "IV_PUBLIC_HUD": "1" if public_hud else "0",
             "IV_SAVE_ID": "a" * 64 if admitted else None,
             "IV_ISOLATED_BOOTSTRAP": "1" if bootstrap else "0",
             "IV_CONNECT_TIMEOUT": "2",
@@ -331,11 +342,20 @@ class _EnvironmentTestCase(unittest.TestCase):
     control = "mod"
     admitted = False
     bootstrap = False
+    public_hud = False
 
     def setUp(self):
         self.window = _FakeWindow()
+        if self.public_hud:
+            self.window.width, self.window.height = 854, 480
+            self.window.image = np.zeros((480, 854, 3), dtype=np.uint8)
+            self.window.image[:12, :12] = 240
         self.peer = _LuaPeer(
-            self.window, self.control, admitted=self.admitted, bootstrap=self.bootstrap
+            self.window,
+            self.control,
+            admitted=self.admitted,
+            bootstrap=self.bootstrap,
+            public_hud=self.public_hud,
         )
         self.addCleanup(self.peer.close)
         self.verifier = Mock() if self.admitted else None
@@ -350,6 +370,7 @@ class _EnvironmentTestCase(unittest.TestCase):
             timeout=2,
             pause_renders=PAUSE_RENDERS,
             verifier=self.verifier,
+            public_hud=self.public_hud,
         )
         self.worker = threading.Thread(target=self.peer.run)
         self.worker.start()
@@ -376,6 +397,98 @@ class _EnvironmentTestCase(unittest.TestCase):
             return packet
 
         return patch.object(self.env, "_read", side_effect=delayed)
+
+
+class PublicHudTests(_EnvironmentTestCase):
+    admitted = bootstrap = public_hud = True
+
+    def test_blank_draw_cannot_release_public_hud_or_allow_another_action(self):
+        self.env.reset(seed=2)
+        self.window.image.fill(0)
+        _, _, _, cut, info = self.env.step(0)
+        self.assertTrue(cut)
+        self.assertIn("blank", info["reason"])
+        self.assertTrue(self.window.closed)
+        with self.assertRaises(RuntimeError):
+            self.env.observe_public()
+
+    def test_hud_matches_only_the_active_draw_and_segment(self):
+        with self.assertRaises(RuntimeError):
+            self.env.observe_public()
+        _, first = self.env.reset(seed=1)
+        view = self.env.observe_public()
+        self.assertEqual(view.counts, (0, 3, 1))
+        self.assertEqual(view.ready_ns, first["ready_ns"])
+        self.assertEqual(view.segment, first["segment"])
+        self.assertEqual(view.present, self.window.draws[-1])
+        with self.assertRaises(RuntimeError):
+            self.env.scene_evidence()
+        row = self.env.step(0)[-1]
+        self.assertEqual(self.env.observe_public().counts, (0, 3, 0))
+        self.assertEqual(row["source_ready_ns"], view.ready_ns)
+        self.assertEqual(row["ready_ns"], self.env.observe_public().ready_ns)
+        self.assertTrue(self.env.step(ESC)[-1]["valid"])
+        with self.assertRaises(RuntimeError):
+            self.env.observe_public()
+        self.assertTrue(self.env.step(ESC)[-1]["valid"])
+        self.env.reset(seed=1)
+        self.assertNotEqual(view.segment, self.env.observe_public().segment)
+        self.assertEqual(view.counts, self.env.observe_public().counts)
+        self.env.close()
+        with self.assertRaises(RuntimeError):
+            self.env.observe_public()
+
+    def test_foreign_present_fails_closed_and_never_reuses_the_old_reading(self):
+        self.env.reset(seed=2)
+        read = self.env._read
+
+        def stale():
+            packet = read()
+            packet[4] = "1"
+            return packet
+
+        with patch.object(self.env, "_read", side_effect=stale):
+            _, _, _, cut, row = self.env.step(0)
+        self.assertTrue(cut)
+        self.assertIn("stamp", row["reason"])
+        self.assertTrue(self.window.closed)
+        with self.assertRaises(RuntimeError):
+            self.env.observe_public()
+
+    def test_drop_view_does_not_become_ordinary_frame(self):
+        self.env.reset(seed=2)
+        read = self.env._read
+        with patch.object(self.env, "_read", side_effect=lambda: read()[7:]):
+            _, _, _, cut, row = self.env.step(0)
+        self.assertTrue(cut)
+        self.assertIn("missing VIEW1", row["reason"])
+
+    def test_inactive_view_is_rejected_before_reading_scene_data(self):
+        self.env.reset(seed=2)
+        read = self.env._read
+
+        def paused():
+            packet = read()
+            self.assertEqual((packet[0], packet[7]), ("VIEW1", "SCOPE"))
+            packet[7 + 8] = "1"
+            packet[packet.index("FRAME") + 1 + FRAME_FIELDS.index("paused")] = "1"
+            packet[6] = "SCENE2:unreadable"
+            return packet
+
+        with patch.object(self.env, "_read", side_effect=paused):
+            _, _, _, cut, row = self.env.step(0)
+        self.assertTrue(cut)
+        self.assertIn("inactive VIEW1", row["reason"])
+
+    def test_only_integer_actions_from_this_session_reach_the_game(self):
+        self.env.reset(seed=2)
+        for key in (True, 1.0, 5, 8, ESC | 1):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.env.step(key)
+        row = self.env.step(np.int64(1))[-1]
+        self.assertEqual(row["state"]["step"], 1)
+        self.assertIs(type(row["received"]), int)
+        self.assertEqual(row["received"], 1)
 
 
 class _VerifiedSaveTests(_EnvironmentTestCase):
@@ -510,6 +623,55 @@ class _VerifiedSaveTests(_EnvironmentTestCase):
 
 
 class _EnvironmentIntegrationTests(_EnvironmentTestCase):
+    def test_reset_rejects_another_run_after_arming_the_expected_draw(self):
+        read = self.env._read
+
+        def stale_run():
+            packet = read()
+            if packet[0] == "FRAME":
+                packet[1 + FRAME_FIELDS.index("run")] = "3"
+            return packet
+
+        with patch.object(self.env, "_read", side_effect=stale_run):
+            with self.assertRaisesRegex(ValueError, "draw barrier"):
+                self.env.reset(seed=1)
+        self.assertTrue(self.window.closed)
+        self.assertEqual(self.window.draws, [])
+
+    def test_valid_but_nonidle_first_frame_cannot_start_an_episode(self):
+        read = self.env._read
+
+        def residual_input():
+            packet = read()
+            if packet[0] == "FRAME":
+                packet[1 + FRAME_FIELDS.index("pressed_queried")] = str(SPACE)
+            return packet
+
+        with patch.object(self.env, "_read", side_effect=residual_input):
+            with self.assertRaisesRegex(ValueError, "clean new run"):
+                self.env.reset(seed=1)
+        self.assertTrue(self.window.closed)
+        self.assertEqual(self.window.draws, [])
+
+    def test_failed_capture_closes_before_publishing_the_reset(self):
+        with patch.object(self.window, "read_rgb", side_effect=OSError("X11 image read failed")):
+            with self.assertRaisesRegex(OSError, "X11 image read failed"):
+                self.env.reset(seed=1)
+        self.assertTrue(self.window.closed)
+        with self.assertRaises(RuntimeError):
+            self.env.observe()
+
+    def test_unsupported_x11_image_layout_truncates_and_preserves_the_previous_observation(self):
+        first, _ = self.env.reset(seed=1)
+        with patch.object(
+            self.window, "read_rgb", side_effect=OSError("unsupported X11 image layout")
+        ):
+            rgb, _, terminated, truncated, info = self.env.step(0)
+        self.assertFalse(terminated)
+        self.assertTrue(truncated and self.window.closed)
+        self.assertFalse(info["valid"])
+        np.testing.assert_array_equal(rgb, first)
+
     def test_first_ready_timeout_identifies_initial_handshake(self):
         error = TimeoutError("cold start timed out")
         with (
@@ -634,16 +796,6 @@ class _EnvironmentIntegrationTests(_EnvironmentTestCase):
         self.env._send("RESET_ITEMS " + game_seed(123))
         with self.assertRaisesRegex(ConnectionAbortedError, "command"):
             self.env._read()
-
-    def test_wrong_client_size_is_never_resampled_into_an_observation(self):
-        first, _ = self.env.reset(seed=1)
-        self.window.image = self.window.image[:-1]
-        frame, _, terminated, truncated, info = self.env.step(0)
-        self.assertFalse(terminated)
-        self.assertTrue(truncated)
-        self.assertFalse(info["valid"])
-        self.assertTrue(self.window.closed)
-        np.testing.assert_array_equal(frame, first)
 
     def test_incomplete_queries_and_dropped_tick_quarantined(self):
         self.peer.buttons = range(6)

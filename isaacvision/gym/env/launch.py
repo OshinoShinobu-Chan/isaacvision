@@ -16,25 +16,35 @@ import struct
 import subprocess
 import tempfile
 import threading
-from contextlib import ExitStack, contextmanager
+from collections.abc import Generator, Iterable
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 from time import monotonic
+from typing import TYPE_CHECKING
 
-from Xlib import XK, X, display, error
+from Xlib import X, display, error
 from Xlib.ext import xtest
+from Xlib.keysymdef.miscellany import XK_Down, XK_Return
+
+from isaacvision.config.paths import checked_path
 
 from ..admission.evidence import selected_slot
-from ..admission.save import menu_difficulty, read_baseline, read_log, read_replica, stage_baseline
+from ..admission.save import PinnedSave, pinned_baseline, read_log
 from ..admission.session import RunVerifier
-from ..bridge.actions import CANDIDATES
+from ..bridge.actions import CANDIDATES, ESC
 from ..bridge.x11 import GameWindow, find_game
-from ..config import Config, Timeouts, load_config
-from ..config.settings import check_private_path
+from ..config import Config, Control, Timeouts, load_config
+from ..config.commands import wine_commands
+from ..config.settings import parse_control, parse_timeout
 from ..minimap.build import build_mod
 from .core import IsaacEnv
 from .install import stage_game
 from .sandbox import guarded_wine, require_support
+
+if TYPE_CHECKING:
+    from ..diagnostics.replay import Recorder
 
 # python-xlib reads XAUTHORITY from the process, including in the keyboard guard.
 _SESSION_LOCK = threading.Lock()
@@ -68,34 +78,18 @@ SFXVolume=0
     return options
 
 
-def _stage(root: Path, config: Config) -> None:
+def _stage(root: Path, config: Config, *, scenario: bool = False) -> None:
     """Create disposable game and desktop data, with no links to the originals."""
     game = root / "game"
-    stage_game(game, config.paths)
+    stage_game(game, config.paths, scenario=scenario)
     if config.display.hide_minimap:
         build_mod(game / "mods/isaacvision_hidden_minimap")
     for sub in ("home/Documents", "runtime", "tmp"):
         (root / sub).mkdir(mode=0o700, parents=True)
 
 
-@contextmanager
-def _pinned_save(config: Config):
-    """Pin a verified read-only source through teardown, including failed starts."""
-    source = config.admission.baseline_file
-    expected = config.admission.baseline_sha256
-    if expected is None:
-        raise ValueError("set admission.baseline_sha256 to the digest printed by import_save")
-    check_private_path(source)
-    original = source.lstat()
-    data = read_baseline(source, expected)
-    initial = menu_difficulty(data)
-    try:
-        yield data, initial
-    finally:
-        read_baseline(source, expected)
-        current = source.lstat()
-        if not os.path.samestat(current, original) or original.st_ctime_ns != current.st_ctime_ns:
-            raise ValueError("the admission baseline changed during this session")
+def _pinned_save(config: Config) -> AbstractContextManager[PinnedSave]:
+    return pinned_baseline(config.isolated_baseline(), config.admission.baseline_sha256)
 
 
 def _stop(proc, timeout):
@@ -244,13 +238,26 @@ def _display_number():
     raise OSError("cannot reserve a private X11 display number")
 
 
+def _release_socket(proc: subprocess.Popen, path: Path, pin: int) -> None:
+    """Remove only the authenticated endpoint left by an abnormally exited Xvfb."""
+    if not proc.returncode:  # Clean exit, or the child could not be reaped.
+        return
+    try:
+        current = path.lstat()
+    except FileNotFoundError:
+        return
+    if not os.path.samestat(current, os.fstat(pin)):
+        raise OSError("private X11 socket was replaced")
+    path.unlink()
+
+
 @contextmanager
 def _display(root: Path, config: Config):
     """Use an authenticated private X server, never the caller's desktop."""
     times = config.timeouts
     auth = root / "auth"
-    with ExitStack() as stack:
-        number = stack.enter_context(_display_number())
+    with ExitStack() as reservation, ExitStack() as stack:
+        number = reservation.enter_context(_display_number())
         # FamilyLocal, restricted to the reserved number and a fresh cookie.
         fields = (
             socket.gethostname().encode(),
@@ -301,12 +308,19 @@ def _display(root: Path, config: Config):
             raise TimeoutError("Xvfb startup timed out")
         if os.read(reader, 32) != number.encode() + b"\n":
             raise OSError("Xvfb did not confirm the reserved display")
+        # Keep the authenticated inode pinned until the server has been reaped.
+        path = Path(f"/tmp/.X11-unix/X{number}")
+        pin = os.open(path, os.O_PATH | os.O_NOFOLLOW)
+        reservation.callback(os.close, pin)
+        if not stat.S_ISSOCK(os.fstat(pin).st_mode):
+            raise OSError("invalid private X11 socket")
         with socket.socket(socket.AF_UNIX) as peer:
             peer.settimeout(times.x11)
-            peer.connect(f"/tmp/.X11-unix/X{number}")
+            peer.connect(f"/proc/self/fd/{pin}")
             creds = peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
             if struct.unpack("3i", creds)[:2] != (proc.pid, os.geteuid()):
                 raise OSError("unexpected X11 server identity")
+        reservation.callback(_release_socket, proc, path, pin)
         # python-xlib has no reply deadline. Terminating only our private
         # server unblocks all clients, including a stalled keyboard guard.
         stop = threading.Event()
@@ -319,7 +333,11 @@ def _display(root: Path, config: Config):
         def watchdog():
             while not stop.wait(times.poll):
                 if monotonic() >= deadline:
-                    proc.kill()
+                    # Let Xvfb unlink its own socket. A wedged server must
+                    # still release any client stalled inside python-xlib.
+                    proc.terminate()
+                    if not stop.wait(times.stop):
+                        proc.kill()
                     return
 
         watch = threading.Thread(target=watchdog, name="iv-xvfb", daemon=True)
@@ -332,9 +350,59 @@ def _display(root: Path, config: Config):
 
 
 def _start_run(
-    name, xid, listener, deadline, times: Timeouts, *, root, log_path, user, difficulty, proc
-):
-    """Navigate only the private foreground window; never capture menu pixels."""
+    name: str,
+    size: tuple[int, int],
+    listener: socket.socket,
+    deadline: float,
+    times: Timeouts,
+    *,
+    root: Path,
+    log_path: Path,
+    user: str,
+    difficulty: int,
+    proc: subprocess.Popen,
+) -> int:
+    """Wait for the private client and navigate its menu without capturing menu pixels."""
+    # Native startup can fail before Wine maps a window. Parse each new
+    # snapshot once, sharing the last result across discovery and the menu.
+    selection = lru_cache(maxsize=1)(selected_slot)
+
+    def slot_ready() -> bool:
+        try:
+            log = read_log(log_path, stable=False)
+        except FileNotFoundError:
+            return False
+        return selection(log, user)
+
+    def check_wine() -> None:
+        if proc.poll() is not None:
+            raise OSError(f"Wine exited before the first handshake ({proc.returncode})")
+
+    def wait(interval: float) -> bool:
+        left = deadline - monotonic()
+        return left > 0 and bool(select.select([listener], [], [], min(interval, left))[0])
+
+    while True:
+        slot_ready()
+        check_wine()
+        if monotonic() >= deadline:
+            raise TimeoutError(
+                f"no {size[0]}x{size[1]} game client; check display.width and height"
+            )
+        with _private_authority(root):
+            xid = find_game(name, size=size)
+        if xid is not None:
+            break
+        if wait(times.poll):
+            raise OSError("unexpected connection before window ready")
+
+    def ready(interval: float) -> bool:
+        connected = wait(interval)
+        check_wine()
+        if monotonic() >= deadline:
+            raise TimeoutError("no J835 handshake before startup deadline")
+        return connected
+
     with _private_authority(root):
         conn = display.Display(name)
     try:
@@ -344,15 +412,7 @@ def _start_run(
         conn.set_input_focus(target, X.RevertToParent, X.CurrentTime)
         conn.sync()
 
-        def ready(interval):
-            left = deadline - monotonic()
-            if proc.poll() is not None:
-                raise OSError(f"Wine exited before the first handshake ({proc.returncode})")
-            if left <= 0:
-                raise TimeoutError("no J835 handshake before startup deadline")
-            return bool(select.select([listener], [], [], min(interval, left))[0])
-
-        def tap(symbol):
+        def tap(symbol: int) -> None:
             code = conn.keysym_to_keycode(symbol)
             if not code or monotonic() >= deadline:
                 raise OSError("cannot dispatch a startup key")
@@ -367,24 +427,20 @@ def _start_run(
                 conn.sync()
 
         while not ready(times.menu_interval):
-            try:
-                log = read_log(log_path, stable=False)
-            except FileNotFoundError:
-                log = b""
-            if selected_slot(log, user):
+            if slot_ready():
                 # The save supplies the initial page. Never cycle blindly.
-                keys = [XK.XK_Return]
+                keys = [XK_Return]
                 if difficulty == 0:
-                    keys.append(XK.XK_Down)
-                keys.append(XK.XK_Return)
+                    keys.append(XK_Down)
+                keys.append(XK_Return)
                 for symbol in keys:
                     if ready(times.menu_transition):
                         raise ValueError("game connected before completing the startup menu")
                     tap(symbol)
                 while not ready(times.poll):
                     pass
-                return
-            tap(XK.XK_Return)
+                return xid
+            tap(XK_Return)
         raise ValueError("game connected before selecting the verified local slot")
     finally:
         conn.close()
@@ -395,12 +451,13 @@ def open_game(
     config: Config | str | Path | None = None,
     wine: str | None = None,
     action_report: str | Path | None = None,
-    control: str | None = None,
+    control: Control | None = None,
     hide_minimap: bool | None = None,
-    recorder=None,
-    startup_timeout=None,
-    timeout=None,
-):
+    public_hud: bool = False,
+    recorder: Recorder | None = None,
+    startup_timeout: float | None = None,
+    timeout: float | None = None,
+) -> AbstractContextManager[IsaacEnv]:
     """Validate an action report, then return an isolated game context manager.
 
     Explicit arguments override the selected TOML. The configuration is read once
@@ -409,25 +466,55 @@ def open_game(
     """
     from ..diagnostics import verified_actions
 
+    if type(public_hud) is not bool:
+        raise ValueError("public_hud must be a boolean")
     cfg = load_config(config, hide_minimap=hide_minimap, action_report=action_report)
+    if public_hud and cfg.display.size != (854, 480):
+        raise ValueError("public HUD requires 854x480")
+    changes = {}
     if wine is not None:
-        cfg = replace(cfg, paths=replace(cfg.paths, wine=wine))
-    if control is not None:
-        cfg = replace(cfg, runtime=replace(cfg.runtime, control=control))
-    overrides = {"startup": startup_timeout, "step": timeout}
-    times = replace(cfg.timeouts, **{k: v for k, v in overrides.items() if v is not None})
-    cfg = replace(cfg, timeouts=times)
-    allowed = verified_actions(action_report, config=cfg)
+        changes["paths"] = replace(cfg.paths, wine=wine)
+    if control is not None and control != cfg.runtime.control:
+        changes["runtime"] = replace(cfg.runtime, control=parse_control(control))
+    if startup_timeout is not None or timeout is not None:
+        times = {}
+        if startup_timeout is not None:
+            times["startup"] = parse_timeout("startup", startup_timeout)
+        if timeout is not None:
+            times["step"] = parse_timeout("step", timeout)
+            if timeout >= cfg.timeouts.idle:
+                raise ValueError("timeouts.idle must exceed timeouts.step")
+        changes["timeouts"] = replace(cfg.timeouts, **times)
+    if changes:
+        cfg = replace(cfg, **changes)
+    allowed = verified_actions(config=cfg)
     if recorder is not None:
         recorder.bind_size(cfg.display.size)
         recorder.bind_minimap(cfg.display.hide_minimap)
-    return _session(cfg, allowed, recorder)
+    return _session(cfg, allowed, recorder, public_hud=public_hud)
 
 
-def open_comparison(*, config: Config, control: str):
+def open_scenario(*, config: Config | str | Path | None = None) -> AbstractContextManager[IsaacEnv]:
+    """Open an admitted, prepared-only session without menu or diagnostic commands."""
+    from ..diagnostics import verified_actions
+
+    cfg = load_config(config)
+    if (
+        cfg.runtime.control != "mod"
+        or cfg.display.size != (854, 480)
+        or not cfg.display.hide_minimap
+        or cfg.display.max_render_scale != 1
+    ):
+        raise ValueError("scenarios require 854x480 Mod control and the hidden minimap")
+    allowed = frozenset(verified_actions(config=cfg)) - {ESC}
+    return _session(cfg, allowed, public_hud=True, scenario=True)
+
+
+def open_comparison(*, config: Config, control: Control) -> AbstractContextManager[IsaacEnv]:
     """Open an isolated diagnostic session limited to candidate action masks."""
-    cfg = replace(config, runtime=replace(config.runtime, control=control))
-    return _session(cfg, CANDIDATES, comparison=True)
+    if control != config.runtime.control:
+        config = replace(config, runtime=replace(config.runtime, control=control))
+    return _session(config, CANDIDATES, comparison=True)
 
 
 def _environment(config: Config, root: Path, name: str, instance: str, port: int):
@@ -464,28 +551,19 @@ def _environment(config: Config, root: Path, name: str, instance: str, port: int
     return env
 
 
-def _wine_commands(config: Config):
-    paths = config.paths
-    binary = shutil.which(paths.wine)
-    if binary is None:
-        raise FileNotFoundError(f"missing Wine launcher: {paths.wine}")
-    binary = str(Path(binary).absolute())
-    if paths.wineserver is not None:
-        server = shutil.which(paths.wineserver)
-        if server is None:
-            raise FileNotFoundError(f"missing wineserver: {paths.wineserver}")
-        return binary, [str(Path(server).absolute())]
-    server = Path(binary).with_name("wineserver")
-    return binary, [str(server)] if server.is_file() else [binary, "--wineserver"]
-
-
 @contextmanager
-def _session(config: Config, allowed, recorder=None, *, comparison=False):
-    binary, server = _wine_commands(config)
+def _session(
+    config: Config,
+    allowed: Iterable[int],
+    recorder: Recorder | None = None,
+    *,
+    comparison: bool = False,
+    public_hud: bool = False,
+    scenario: bool = False,
+) -> Generator[IsaacEnv]:
+    binary, server = wine_commands(config)
     paths, times = config.paths, config.timeouts
     control, size = config.runtime.control, config.display.size
-    if paths.temp_dir.resolve().is_relative_to(paths.game_dir.resolve()):
-        raise ValueError("paths.temp_dir must be outside the game installation")
     with ExitStack() as stack:
         if not _SESSION_LOCK.acquire(blocking=False):
             raise RuntimeError(
@@ -493,8 +571,9 @@ def _session(config: Config, allowed, recorder=None, *, comparison=False):
             )
         stack.callback(_SESSION_LOCK.release)
         require_support()
-        data, difficulty = stack.enter_context(_pinned_save(config))
-        check_private_path(paths.temp_dir)
+        stage_save, difficulty, baseline_sha256 = stack.enter_context(_pinned_save(config))
+        if checked_path(paths.temp_dir).is_relative_to(paths.game_dir.resolve()):
+            raise ValueError("paths.temp_dir must be outside the game installation")
         paths.temp_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if paths.temp_dir.resolve() != paths.temp_dir:
             raise ValueError("use a real directory as the instance root")
@@ -503,7 +582,7 @@ def _session(config: Config, allowed, recorder=None, *, comparison=False):
                 tempfile.TemporaryDirectory(prefix="isaacvision-", dir=paths.temp_dir)
             )
         ).resolve()
-        _stage(root, config)
+        _stage(root, config, scenario=scenario)
         instance = secrets.token_hex(16)
         listener = stack.enter_context(socket.socket())
         listener.bind(("127.0.0.1", 0))
@@ -519,6 +598,10 @@ def _session(config: Config, allowed, recorder=None, *, comparison=False):
         local_display = "unix/" + name
         if comparison:
             env["IV_COMPARISON"] = "1"
+        if public_hud:
+            env["IV_PUBLIC_HUD"] = "1"
+        if scenario:
+            env["IV_SCENARIO"] = "1"
         log = stack.enter_context((root / "wine.log").open("x+b"))
         deadline = monotonic() + times.startup
         stack.callback(_shutdown, shutdown, env, times.wineserver)
@@ -526,14 +609,9 @@ def _session(config: Config, allowed, recorder=None, *, comparison=False):
         try:
             user, directory = _configure(command, root, env, log, config)
             native = directory / "log.txt"
-            replica = stage_baseline(data, directory)
-            if read_replica(replica) != data:
-                raise ValueError("the isolated slot does not match its admission baseline")
-            identity = replica.lstat()
+            replica, identity = stage_save(directory)
             save_id = hashlib.sha256(f"{identity.st_dev}:{identity.st_ino}".encode()).hexdigest()
-            verifier = RunVerifier(
-                replica, user, config.admission.baseline_sha256, instance, save_id
-            )
+            verifier = RunVerifier(replica, user, baseline_sha256, instance, save_id)
             env["IV_SAVE_ID"] = save_id
             proc = subprocess.Popen(
                 [*command, "isaac-ng.exe", "--luadebug"],
@@ -546,32 +624,21 @@ def _session(config: Config, allowed, recorder=None, *, comparison=False):
                 umask=0o077,
             )
             stack.callback(_stop, proc, times.stop)
-            xid = None
-            while monotonic() < deadline:
-                if proc.poll() is not None:
-                    raise OSError(f"Wine exited during initialization ({proc.returncode})")
-                with _private_authority(root):
-                    xid = find_game(local_display, size=size)
-                if xid is not None:
-                    break
-                if select.select([listener], [], [], times.poll)[0]:
-                    raise OSError("unexpected connection before window ready")
-            if not xid:
-                raise TimeoutError(
-                    f"no {size[0]}x{size[1]} game client; check display.width and height"
+            try:
+                xid = _start_run(
+                    local_display,
+                    size,
+                    listener,
+                    deadline,
+                    times,
+                    root=root,
+                    log_path=native,
+                    user=user,
+                    difficulty=difficulty,
+                    proc=proc,
                 )
-            _start_run(
-                local_display,
-                xid,
-                listener,
-                deadline,
-                times,
-                root=root,
-                log_path=native,
-                user=user,
-                difficulty=difficulty,
-                proc=proc,
-            )
+            except (error.DisplayError, error.ConnectionClosedError) as exc:
+                raise OSError(f"private X11 startup failed: {exc}") from exc
             conn, peer = listener.accept()
             stack.enter_context(conn)
             listener.close()
@@ -596,6 +663,8 @@ def _session(config: Config, allowed, recorder=None, *, comparison=False):
                 pause_renders=config.display.pause_renders,
                 comparison=comparison,
                 verifier=verifier,
+                public_hud=public_hud,
+                scenario=scenario,
             )
             session.isolation = dict(display=name, port=port, prefix=root.name, save_id=save_id)
             stack.callback(session.close)

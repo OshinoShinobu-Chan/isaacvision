@@ -25,19 +25,19 @@ CANDIDATES = tuple(
 _VALID_MASKS = frozenset(CANDIDATES)
 
 
-def validate_mask(mask: int) -> int:
-    """Accept only an integer encoding a legal keyboard action."""
+def validate_mask(mask: int | np.integer, allowed: frozenset[int] = _VALID_MASKS) -> int:
+    """Decode one public action against the candidate set authorized for this session."""
     if not isinstance(mask, (int, np.integer)) or isinstance(mask, bool):
         raise ValueError("action mask must be an integer")
     value = operator.index(mask)
-    if value not in _VALID_MASKS:
-        raise ValueError("invalid direction, function keys, or combination with Esc")
+    if value not in allowed:
+        raise ValueError("invalid or unverified action for this session")
     return value
 
 
-def describe(mask: int) -> dict:
-    """Return keyboard names and the upstream [move, shoot] indices."""
-    value = validate_mask(mask)
+def describe(mask: int | np.integer) -> dict:
+    """Describe a candidate using native integers and the upstream [move, shoot] indices."""
+    value = operator.index(mask)
     return {
         "mask": value,
         "move": MOVE.index(value & MOVE_MASK),

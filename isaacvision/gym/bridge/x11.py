@@ -5,16 +5,22 @@ from __future__ import annotations
 import select
 import socket
 import threading
+from collections.abc import Callable, Iterator
 from functools import wraps
 from time import monotonic
+from typing import TYPE_CHECKING, Concatenate, NoReturn, ParamSpec, TypeVar
 
 import numpy as np
+from numpy.typing import NDArray
 from Xlib import XK
 from Xlib.error import CatchError, ConnectionClosedError
 from Xlib.ext import damage
 
-from ..config import Timeouts, validate_size
-from .actions import validate_mask
+from ..config import Timeouts
+
+if TYPE_CHECKING:
+    from Xlib.display import Display
+    from Xlib.xobject.drawable import Window
 
 _KEYSYMS = tuple(
     XK.string_to_keysym(name)
@@ -35,7 +41,8 @@ _KEYSYMS = tuple(
     )
 )
 _MAX_DRAWS = 4096
-_PRESENT_LIMIT = 2**31
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
 
 
 def _xlib():
@@ -49,14 +56,12 @@ def _xlib():
 
 def _require_local_display(name: str) -> None:
     """Reject remote X display names before making a connection."""
-    if not isinstance(name, str) or not name:
-        raise ValueError("display must be a local X display name")
     value = name.removeprefix("unix/")
     if not value.startswith(":") or "/" in value or "@" in value:
         raise ValueError("only an independent local X display is allowed")
 
 
-def _descendants(window, xerror):
+def _descendants(window: Window, xerror: type[Exception]) -> Iterator[Window]:
     yield window
     try:
         for child in window.query_tree().children:
@@ -65,7 +70,7 @@ def _descendants(window, xerror):
         return
 
 
-def _title(window, xerror):
+def _title(window: Window, xerror: type[Exception]) -> str:
     try:
         value = window.get_wm_name()
         if isinstance(value, bytes):
@@ -75,12 +80,14 @@ def _title(window, xerror):
         return ""
 
 
-def _bounded(method):
+def _bounded(
+    method: Callable[Concatenate[GameWindow, _P], _T],
+) -> Callable[Concatenate[GameWindow, _P], _T]:
     """Bound the outermost X operation, including any nested focus checks."""
 
     @wraps(method)
-    def bound(self, *args, **kwargs):
-        if not self._deadline or self._busy:
+    def bound(self: GameWindow, /, *args: _P.args, **kwargs: _P.kwargs) -> _T:
+        if self._deadline is None or self._busy:
             return method(self, *args, **kwargs)
         self._busy = True
         self._deadline(self.timeouts.x11)
@@ -100,6 +107,7 @@ class GameWindow:
         The X connection is private to this object and is never used to capture
         the desktop. Any failed check invalidates the object and releases keys.
         ``xid`` must identify the visible game client with the requested size.
+        Callers supply validated display dimensions, masks and present counters.
         Verified capture requires a private Xvfb and a pre-swap barrier. The
         caller must keep the game blocked before each new segment's first swap
         until ``arm_draw`` returns, and block the next draw during capture.
@@ -121,15 +129,15 @@ class GameWindow:
         *,
         size: tuple[int, int],
         timeouts: Timeouts,
-        deadline=None,
-    ):
+        deadline: Callable[[float], None] | None = None,
+    ) -> None:
         _require_local_display(display)
-        self.width, self.height = validate_size(*size)
+        self.width, self.height = size
         self.timeouts = timeouts
         self._deadline, self._busy = deadline, False
         X, display_module, xtest, error = _xlib()
+        self._display = display_module.Display(display)
         try:
-            self._display = display_module.Display(display)
             self._window = self._display.create_resource_object("window", xid)
             self._xtest = xtest
             self._X = X
@@ -141,11 +149,11 @@ class GameWindow:
             self._held: set[int] = set()
             self._closed = False
             self._connection_closed = False
-            self._guard = None
+            self._guard: threading.Thread | None = None
             self._lock = threading.RLock()
             self.interrupted = threading.Event()
             self._done = threading.Event()
-            self._failure = None
+            self._failure: str | None = None
             self._damage: int | None = None
             self._first_present: int | None = None
             self._last_present = 0
@@ -153,13 +161,11 @@ class GameWindow:
             self.xid = xid
             self.check()
         except (OSError, error.XError, ConnectionClosedError):
-            connection = getattr(self, "_display", None)
-            if connection is not None:
-                connection.close()
+            self._display.close()
             raise
 
     @_bounded
-    def watch(self, conn: socket.socket):
+    def watch(self, conn: socket.socket) -> None:
         """Release keys on focus loss, window removal, or disconnect, including while idle."""
         if self._guard or self._closed:
             raise RuntimeError("keyboard guard cannot be restarted")
@@ -184,7 +190,7 @@ class GameWindow:
             monitor.close()
             raise
 
-        def guard():
+        def guard() -> None:
             poll = select.poll()
             poll.register(conn, select.POLLRDHUP | select.POLLHUP | select.POLLERR)
             poll.register(monitor, select.POLLIN)
@@ -223,12 +229,12 @@ class GameWindow:
         self._guard = threading.Thread(target=guard, daemon=True, name="iv-keyboard")
         self._guard.start()
 
-    def _release_keys(self, connection=None):
+    def _release_keys(self, connection: Display | None = None) -> None:
         with self._lock:
             self._release_on(connection or self._display)
 
-    def _release_on(self, connection):
-        if not getattr(self, "_held", None):
+    def _release_on(self, connection: Display) -> None:
+        if not self._held:
             return
         failures = []
         for keycode in tuple(self._held):
@@ -244,7 +250,7 @@ class GameWindow:
         if failures:
             raise OSError(f"failed to release one or more X11 keys: {failures[0]}") from failures[0]
 
-    def _fail(self, message: str):
+    def _fail(self, message: str) -> NoReturn:
         self._closed = True
         try:
             self._release_keys()
@@ -299,7 +305,7 @@ class GameWindow:
                 raise OSError(self._failure or str(exc)) from exc
             self._fail(f"game window check failed: {exc}")
 
-    def _draw_events(self, *, discard=False) -> int:
+    def _draw_events(self, *, discard: bool = False) -> int:
         """Drain X events from the capture connection, never from the guard."""
         pending = self._display.pending_events()
         if pending > _MAX_DRAWS:
@@ -330,7 +336,7 @@ class GameWindow:
     def arm_draw(self, present: int) -> None:
         """Bind the next verified capture to the first swap after a DRAW barrier."""
         self.check()
-        if type(present) is not int or not self._last_present < present < _PRESENT_LIMIT:
+        if present <= self._last_present:
             self._fail("invalid first X11 draw sequence")
         if self._first_present is not None:
             self._fail("previous first X11 draw was not captured")
@@ -378,11 +384,9 @@ class GameWindow:
                 raise
             self._fail(f"X11 draw setup failed: {exc}")
 
-    def _wait_draw(self, present: int | None) -> None:
+    def _wait_draw(self, present: int) -> None:
         if self._damage is None:
             self._fail("missing X11 draw barrier")
-        if type(present) is not int or not 0 < present < _PRESENT_LIMIT:
-            self._fail("invalid X11 draw sequence")
         if self._first_present is not None:
             if present != self._first_present:
                 self._fail("X11 draw sequence does not match the first swap barrier")
@@ -403,12 +407,18 @@ class GameWindow:
             self._fail(f"unexpected X11 draws: {count} instead of {expected}")
 
     @_bounded
-    def read_rgb(self, *, present: int | None = None) -> np.ndarray:
-        """Copy the game's RGB; after arming, require a verified present sequence."""
+    def read_rgb(self, *, present: int | None = None) -> NDArray[np.uint8]:
+        """Return a new uint8 RGB array of shape (height, width, 3).
+
+        Packed BGRX layout and byte length are checked before copying pixels.
+        After arming, a successful capture also verifies the present sequence.
+        """
         self.check()
         try:
-            if present is not None or self._damage is not None:
+            if present is not None:
                 self._wait_draw(present)
+            elif self._damage is not None:
+                self._fail("missing verified X11 draw sequence")
             image = self._window.get_image(
                 0, 0, self.width, self.height, self._X.ZPixmap, 0xFFFFFFFF
             )
@@ -423,21 +433,15 @@ class GameWindow:
             data = image.data
             setup = self._display.display.info
             pixmap_format = next(v for v in setup.pixmap_formats if v.depth == depth)
-            bits_per_pixel = pixmap_format.bits_per_pixel
-            scanline_pad = pixmap_format.scanline_pad
-            stride = ((self.width * bits_per_pixel + scanline_pad - 1) // scanline_pad) * (
-                scanline_pad // 8
-            )
             if (
                 depth != 24
                 or visual.visual_class != self._X.TrueColor
                 or (visual.red_mask, visual.green_mask, visual.blue_mask)
                 != (0xFF0000, 0x00FF00, 0x0000FF)
-                or bits_per_pixel != 32
-                or scanline_pad != 32
+                or pixmap_format.bits_per_pixel != 32
+                or pixmap_format.scanline_pad != 32
                 or setup.image_byte_order != self._X.LSBFirst
-                or stride != self.width * 4
-                or len(data) != stride * self.height
+                or len(data) != self.width * self.height * 4
             ):
                 self._fail("unsupported X11 image layout; expected 24-bit little-endian BGRX")
             bgra = np.frombuffer(data, dtype=np.uint8).reshape(self.height, self.width, 4)
@@ -463,7 +467,6 @@ class GameWindow:
         """Apply a valid keyboard mask, releasing old keys before pressing new ones."""
         if self._closed:
             raise OSError("game window is closed or invalid")
-        mask = validate_mask(mask)
         wanted = {code for bit, code in enumerate(self._keycodes) if mask & (1 << bit)}
         try:
             with self._lock:
@@ -523,15 +526,16 @@ class GameWindow:
 def find_game(display: str, *, size: tuple[int, int]) -> int | None:
     """Find a unique visible window of the requested size whose title names the game."""
     _require_local_display(display)
-    width, height = validate_size(*size)
+    width, height = size
     X, display_module, _, error = _xlib()
     connection = display_module.Display(display)
     try:
         matches = []
-        for window in _descendants(connection.screen().root, error.XError):
+        root = connection.screen().root
+        windows = _descendants(root, error.XError)
+        next(windows)  # The root is the desktop, never a candidate.
+        for window in windows:
             try:
-                if window.id == connection.screen().root.id:
-                    continue
                 if "binding of isaac" not in _title(window, error.XError).casefold():
                     continue
                 if window.get_attributes().map_state != X.IsViewable:

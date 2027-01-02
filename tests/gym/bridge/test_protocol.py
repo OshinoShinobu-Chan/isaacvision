@@ -4,7 +4,13 @@ import math
 import socket
 import unittest
 
-from isaacvision.gym.bridge.protocol import decode_frame, game_seed, read_packet
+from isaacvision.gym.bridge.protocol import (
+    FRAME_FIELDS,
+    decode_frame,
+    game_seed,
+    read_packet,
+    recorded_frame,
+)
 
 _SEED = "B91Y 9THH"
 _FRAME = (
@@ -14,6 +20,24 @@ _FRAME = (
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_view_expansion_requires_the_own_instance_prefix_and_bounded_fields(self):
+        tag = b"IV2|b|VIEW1|2|0|90|417|0,1,0|"
+        for size, error in ((2300, None), (24577, "field"), (65536, "packet")):
+            a, b = socket.socketpair()
+            with a, b:
+                a.sendall(tag + b"x" * size + b"|SCOPE\n")
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        read_packet(b, "b", 1)
+                else:
+                    self.assertEqual(len(read_packet(b, "b", 1)[6]), size)
+        for raw in (tag.replace(b"|b|", b"|a|") + b"x" * 3000, tag + b"x|" * 72):
+            a, b = socket.socketpair()
+            with a, b:
+                a.sendall(raw + b"\n")
+                with self.assertRaises(ValueError):
+                    read_packet(b, "b", 1)
+
     def test_j835_seed_format_and_bounds(self):
         self.assertEqual(game_seed(1), "B911 99AC")
         self.assertEqual(game_seed(12345), "B91Y 9THH")
@@ -72,6 +96,51 @@ class ProtocolTests(unittest.TestCase):
         del fields[24:36]
         with self.assertRaisesRegex(ValueError, "expected a single IV2 frame"):
             decode_frame(fields, _SEED)
+
+    def test_unqueried_movement_is_rejected_before_transition_matching(self):
+        parts = _FRAME.split("|")
+        parts[1 + FRAME_FIELDS.index("queried")] = "0"
+        with self.assertRaisesRegex(ValueError, "queried or received"):
+            decode_frame(parts, _SEED)
+        stored = decode_frame(_FRAME.split("|"), _SEED)
+        with self.assertRaisesRegex(ValueError, "queried or received"):
+            recorded_frame(dict(stored, queried=0))
+
+    def test_recorded_frame_keeps_numeric_types_and_wire_invariants(self):
+        frame = decode_frame(_FRAME.split("|"), _SEED)
+        saved = dict(frame, x=2, y=-0.0)
+        result = recorded_frame(saved, _SEED)
+        self.assertEqual(tuple(result), FRAME_FIELDS)
+        self.assertIs(type(result["x"]), float)
+        self.assertIs(type(saved["x"]), int)
+        self.assertEqual(math.copysign(1, result["y"]), -1)
+        self.assertEqual(recorded_frame(dict(reversed(saved.items()))), result)
+        for key, raw in (
+            ("tick", 1.0),
+            ("seed", 1),
+            ("x", True),
+            ("y", "1.0"),
+            ("vy", 10**350),
+            ("card", "0"),
+            ("charge", True),
+            ("run", 2**31),
+            ("room", -(2**31) - 1),
+            ("bombs", -1),
+            ("vx", math.nan),
+            ("vy", math.inf),
+            ("held_shoot", 48),
+            ("pressed_queried", 1),
+            ("triggered_queried", 0),
+            ("interim_queried", 256),
+        ):
+            with self.subTest(key=key, raw=raw):
+                with self.assertRaisesRegex(ValueError, "source"):
+                    recorded_frame(dict(saved, **{key: raw}), _SEED, "source")
+        with self.assertRaisesRegex(ValueError, "requested"):
+            recorded_frame(saved, "AAAA BBBB")
+        for bad in ("01", "+1", "-0", " 1", "1_0"):
+            with self.assertRaises(ValueError):
+                decode_frame(_FRAME.replace("|2|9|32|", f"|2|{bad}|32|").split("|"), _SEED)
 
     def test_invalid_frame_fields(self):
         for index, bad in (

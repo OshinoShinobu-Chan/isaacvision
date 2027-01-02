@@ -14,16 +14,18 @@ import shutil
 import stat
 import struct
 import sys
-from contextlib import contextmanager
+from collections.abc import Generator, Iterator
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
-from typing import Iterator
+from types import TracebackType
 
 import numpy as np
 from PIL import Image
 
+from isaacvision.config.paths import nonprivate_path
+
 from ..bridge.actions import ESC
 from ..config import MAX_PIXELS, validate_size
-from ..config.settings import check_private_path
 
 _KINDS = {"reset", "step", "fault", "close"}
 _MAX_JSON = 1_048_576
@@ -81,8 +83,7 @@ def _validate_json(value: object, budget: int, depth: int = 0) -> int:
 def _absolute_path(path: Path) -> Path:
     if not path.name or ".." in path.parts or "\0" in os.fspath(path):
         raise ValueError("path traversal is not allowed")
-    check_private_path(path)
-    return Path(os.path.abspath(path))
+    return nonprivate_path(path)
 
 
 def _open_directory(name: str, parent: int | None = None, *, search_only: bool = False) -> int:
@@ -96,7 +97,7 @@ def _open_directory(name: str, parent: int | None = None, *, search_only: bool =
 
 
 @contextmanager
-def _directory(path: Path, *, create: bool = False) -> Iterator[int]:
+def _directory(path: Path, *, create: bool = False) -> Generator[int]:
     descriptor = _open_directory(path.anchor, search_only=True)
     try:
         for part in path.parts[1:]:
@@ -118,7 +119,7 @@ def _directory(path: Path, *, create: bool = False) -> Iterator[int]:
 
 
 @contextmanager
-def _subdirectory(root: int, name: str) -> Iterator[int | None]:
+def _subdirectory(root: int, name: str) -> Generator[int | None]:
     try:
         descriptor = _open_directory(name, root)
     except FileNotFoundError:
@@ -139,7 +140,7 @@ def _same_directory(parent: int, name: str, descriptor: int) -> bool:
 
 
 @contextmanager
-def _staging(target: Path, *, create_parent: bool) -> Iterator[tuple[int, str, int]]:
+def _staging(target: Path, *, create_parent: bool) -> Generator[tuple[int, str, int]]:
     if sys.platform != "linux":
         raise OSError(errno.ENOTSUP, "atomic replay publication requires Linux", target)
     with _directory(target.parent, create=create_parent) as parent:
@@ -195,9 +196,7 @@ def _check_parent(target: Path, parent: int) -> None:
             raise ValueError("destination parent changed during write")
 
 
-def _write_file(directory: int | None, name: str, data: bytes) -> None:
-    if directory is None:
-        raise ValueError("staging directory is missing")
+def _write_file(directory: int, name: str, data: bytes) -> None:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     descriptor = os.open(name, flags, 0o666, dir_fd=directory)
     try:
@@ -227,7 +226,7 @@ def _read_regular(directory: int | None, name: str, limit: int) -> bytes:
             data = stream.read(opened.st_size + 1)
     finally:
         os.close(descriptor)
-    if len(data) != info.st_size or len(data) > limit:
+    if len(data) != info.st_size:
         raise ValueError(f"file changed or oversized: {name}")
     return data
 
@@ -249,14 +248,16 @@ def _decode_json(data: bytes) -> object:
         raise ValueError("invalid trace JSON") from exc
 
 
-def _validate_record_image(record: object, has_image: bool) -> None:
-    kind = record.get("kind") if isinstance(record, dict) else None
+def _validate_record_image(record: object, has_image: bool) -> dict[str, object]:
+    if not isinstance(record, dict):
+        raise ValueError("record must have a supported kind")
+    kind = record.get("kind")
     if not isinstance(kind, str) or kind not in _KINDS:
         raise ValueError("record must have a supported kind")
     if kind in {"fault", "close"}:
         if has_image:
             raise ValueError("fault/close must not have RGB")
-        return
+        return record
 
     transition = record.get("transition")
     paused = record.get("paused")
@@ -281,6 +282,7 @@ def _validate_record_image(record: object, has_image: bool) -> None:
             raise ValueError("invalid pause receipt")
     elif not has_image:
         raise ValueError("reset and non-pause steps require RGB")
+    return record
 
 
 def _image_bytes(rgb: int | None, index: int, digest: str) -> bytes:
@@ -307,14 +309,20 @@ def _declared_minimap(header: dict) -> bool | None:
     return header["hide_minimap"]
 
 
+def _image_size(width: int, height: int, expected: tuple[int, int] | None) -> tuple[int, int]:
+    if expected is None:
+        return validate_size(width, height)
+    if (width, height) != expected:
+        raise ValueError("RGB image size does not match trace size")
+    return expected
+
+
 def _png_size(data: bytes, expected: tuple[int, int] | None) -> tuple[int, int]:
     # Check the PNG signature and the dimensions in IHDR before opening the image.
     if len(data) < 24 or not data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
         raise ValueError("invalid RGB image")
-    size = validate_size(*struct.unpack_from(">II", data, 16))
-    if expected is not None and size != expected:
-        raise ValueError("RGB image size does not match trace size")
-    return size
+    width, height = struct.unpack_from(">II", data, 16)
+    return _image_size(width, height, expected)
 
 
 def _check_file_set(directory: int | None, expected: set[str]) -> None:
@@ -333,14 +341,14 @@ def _check_file_set(directory: int | None, expected: set[str]) -> None:
 
 
 @contextmanager
-def _trace_directories(root: int) -> Iterator[tuple[int, int | None, int | None]]:
+def _trace_directories(root: int) -> Generator[tuple[int, int | None, int | None]]:
     with _subdirectory(root, "records") as records, _subdirectory(root, "rgb") as rgb:
         yield root, records, rgb
 
 
 def _load(
     root: int, records: int | None, rgb: int | None
-) -> tuple[dict, list[tuple[dict, str | None]], tuple[int, int] | None]:
+) -> tuple[dict[str, object], list[tuple[dict[str, object], str | None]]]:
     expected_root = {"metadata.json", _MANIFEST}
     if records is not None:
         expected_root.add("records")
@@ -372,7 +380,7 @@ def _load(
     entries = manifest.get("entries")
     if not isinstance(entries, list) or len(entries) > _MAX_ENTRIES:
         raise ValueError("invalid trace entry list")
-    output: list[tuple[dict, str | None]] = []
+    output: list[tuple[dict[str, object], str | None]] = []
     record_total = 0
     expected_records = set()
     expected_rgb = set()
@@ -401,8 +409,7 @@ def _load(
                 raise ValueError("trace integrity check failed")
             if key == "record":
                 record_total += len(data)
-                record = _decode_json(data)
-                _validate_record_image(record, image_name is not None)
+                record = _validate_record_image(_decode_json(data), image_name is not None)
                 output.append((record, item["rgb"]))
             else:
                 size = _png_size(data, size)
@@ -417,7 +424,7 @@ def _load(
                     raise ValueError("invalid RGB image") from exc
     _check_file_set(records, expected_records)
     _check_file_set(rgb, expected_rgb)
-    return metadata, output, size
+    return metadata, output
 
 
 class Recorder:
@@ -443,7 +450,7 @@ class Recorder:
         max_bytes (int): Positive upper bound for the published trace.
     """
 
-    def __init__(self, path: Path, metadata: dict, *, max_bytes: int):
+    def __init__(self, path: Path, metadata: dict, *, max_bytes: int) -> None:
         original = Path(path)
         absolute = _absolute_path(original)
         if not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0:
@@ -531,9 +538,7 @@ class Recorder:
             ):
                 raise ValueError("rgb must be uint8 with shape (height, width, 3)")
             height, width, _ = rgb.shape
-            size = validate_size(width, height)
-            if self._size is not None and size != self._size:
-                raise ValueError("RGB image size does not match trace size")
+            size = _image_size(width, height, self._size)
             buffer = io.BytesIO()
             Image.fromarray(rgb).save(buffer, format="PNG", optimize=False, compress_level=1)
             image_data = buffer.getvalue()
@@ -564,10 +569,13 @@ class Recorder:
         ):
             raise ValueError("append would exceed max_bytes")
         try:
-            with _subdirectory(self._stage, "records") as records:
+            with ExitStack() as stack:
+                records = _open_directory("records", self._stage)
+                stack.callback(os.close, records)
                 _write_file(records, record_name, record_data)
-            if image_data is not None:
-                with _subdirectory(self._stage, "rgb") as images:
+                if image_data is not None:
+                    images = _open_directory("rgb", self._stage)
+                    stack.callback(os.close, images)
                     _write_file(images, f"{index:06d}.png", image_data)
         except BaseException:
             self.abort()
@@ -602,7 +610,12 @@ class Recorder:
             self._closed = True
             self._staging.__exit__(None, None, None)
 
-    def __exit__(self, exc_type, exc, traceback) -> bool:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool:
         if exc_type is None:
             self.close()
         else:
@@ -610,25 +623,38 @@ class Recorder:
         return False
 
 
+def _frames(
+    entries: list[tuple[dict[str, object], str | None]], rgb: int | None
+) -> Generator[tuple[dict, np.ndarray | None]]:
+    for index, (record, digest) in enumerate(entries):
+        image = None
+        if digest is not None:
+            # Recheck the bytes at consumption without keeping the entire trace in memory.
+            data = _image_bytes(rgb, index, digest)
+            with Image.open(io.BytesIO(data)) as source:
+                image = np.asarray(source).copy()
+        yield record, image
+
+
+@contextmanager
+def open_trace(path: Path) -> Generator[tuple[dict, Iterator[tuple[dict, np.ndarray | None]]]]:
+    """Read the metadata and stream frames from one verified directory while it stays open."""
+    with _directory(_absolute_path(Path(path))) as root, _trace_directories(root) as directories:
+        meta, entries = _load(*directories)
+        with closing(_frames(entries, directories[2])) as stream:
+            yield meta, stream
+
+
 def metadata(path: Path) -> dict:
     """Return metadata after validating the complete trace and all stored frames."""
-    with _directory(_absolute_path(Path(path))) as root, _trace_directories(root) as directories:
-        return _load(*directories)[0]
+    with open_trace(path) as (meta, _):
+        return meta
 
 
 def frames(path: Path) -> Iterator[tuple[dict, np.ndarray | None]]:
     """Yield records in append order after validating the complete trace."""
-    with _directory(_absolute_path(Path(path))) as root, _trace_directories(root) as directories:
-        _, entries, size = _load(*directories)
-        _, _, rgb = directories
-        for index, (record, digest) in enumerate(entries):
-            image = None
-            if digest is not None:
-                data = _image_bytes(rgb, index, digest)
-                _png_size(data, size)
-                with Image.open(io.BytesIO(data)) as source:
-                    image = np.asarray(source).copy()
-            yield record, image
+    with open_trace(path) as (_, stream):
+        yield from stream
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -640,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with _directory(_absolute_path(args.path)) as root, _trace_directories(root) as directories:
             root, records, rgb = directories
-            meta, contents, _ = _load(root, records, rgb)
+            meta, contents = _load(root, records, rgb)
             print(json.dumps(meta, ensure_ascii=False, indent=2))
             if args.index < 0 or args.index >= len(contents):
                 raise ValueError("record index out of range")

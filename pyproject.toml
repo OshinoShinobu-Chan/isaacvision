@@ -10,13 +10,34 @@ dependencies = [
     "python-xlib>=0.33,<1",
 ]
 
+[project.optional-dependencies]
+training = [
+    "torch==2.14.0+cu130; sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.12'",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+
 [dependency-groups]
 dev = [
     "lupa>=2.4,<3",
     "pre-commit>=4.7,<5",
     "pytest>=9.2,<10",
     "ruff>=0.17.8,<0.18",
+    "ty>=1.1,<1.2",
 ]
+
+[tool.ty.src]
+include = ["isaacvision", "tools"]
+
+[tool.ty.analysis]
+# The training extra supplies these modules on supported GPU platforms.
+allowed-unresolved-imports = ["torch", "torch.nn"]
 
 [tool.ruff]
 line-length = 100

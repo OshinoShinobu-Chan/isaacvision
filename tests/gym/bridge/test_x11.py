@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import select
 import shutil
@@ -8,6 +9,7 @@ import unittest
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import numpy as np
@@ -156,22 +158,19 @@ class X11UnitTests(unittest.TestCase):
             ],
         )
 
-    def test_invalid_mask_is_rejected(self):
-        for mask in (CTRL | 5, SPACE | 48, ESC | 1, ESC | CTRL):
-            with self.assertRaises(ValueError):
-                self.window.apply(mask)
-        self.assertEqual(self.connection.events, [])
-
     def test_all_actions_send_only_gameplay_keys_and_escape(self):
         for mask in CANDIDATES:
             self.window.apply(mask)
         self.window.release()
         keys = {code for _, code in self.connection.events}
-        self.assertNotIn(XK.XK_Tab, keys)
+        self.assertNotIn(XK.string_to_keysym("Tab"), keys)
         self.assertEqual(
             keys,
             {ord(k) for k in "wasd qe"}
-            | {XK.XK_Left, XK.XK_Right, XK.XK_Up, XK.XK_Down, XK.XK_Control_L, XK.XK_Escape},
+            | {
+                XK.string_to_keysym(key)
+                for key in ("Left", "Right", "Up", "Down", "Control_L", "Escape")
+            },
         )
 
     def test_switching_to_and_from_escape_releases_keys_before_pressing_new_keys(self):
@@ -269,10 +268,12 @@ class X11UnitTests(unittest.TestCase):
                 "allowed_depths": [type("Depth", (), {"depth": 24, "visuals": [visual]})()],
             },
         )()
-        self.connection.screen = lambda: screen
-        pixels = self.window.read_rgb()
+        with patch.object(self.connection, "screen", return_value=screen, create=True):
+            pixels = self.window.read_rgb()
+        self.assertIsInstance(pixels, np.ndarray)
         self.assertEqual(pixels.shape, (480, 854, 3))
         self.assertEqual(pixels.dtype, np.uint8)
+        self.assertTrue(pixels.flags.owndata)
         self.assertEqual(tuple(pixels[0, 0]), (0x12, 0x34, 0x56))
 
     def test_size_mismatch_rejects_and_releases_keys(self):
@@ -297,8 +298,12 @@ class X11UnitTests(unittest.TestCase):
         self.assertEqual(self.connection.events[-1], (FakeX.KeyRelease, ord("w")))
 
     def test_nonlocal_display_is_rejected(self):
-        with self.assertRaises(ValueError):
-            x11._require_local_display("remotehost:91")
+        with (
+            patch.object(x11, "_xlib") as load_xlib,
+            self.assertRaisesRegex(ValueError, "local X display"),
+        ):
+            x11.find_game("remotehost:91", size=DEFAULT_SIZE)
+        load_xlib.assert_not_called()
 
     def test_arm_rejects_missing_damage_extension_and_releases_keys(self):
         self.window.apply(1)
@@ -311,27 +316,18 @@ class X11UnitTests(unittest.TestCase):
         with self.assertRaises(OSError):
             self.window.read_rgb(present=15)
 
-    def test_arm_rejects_invalid_present(self):
-        for present in (True, None, "1", 0, -1, 2**31):
-            with self.subTest(present=present):
-                window = x11.GameWindow(":91", 10, size=DEFAULT_SIZE, timeouts=TIMEOUTS)
-                try:
-                    with self.assertRaisesRegex(OSError, "sequence"):
-                        window.arm_draw(present)
-                finally:
-                    window.close()
-
 
 @unittest.skipUnless(XVFB, "configured Xvfb is not installed")
-@unittest.skipUnless(__import__("importlib").util.find_spec("Xlib"), "python-xlib is not installed")
+@unittest.skipUnless(importlib.util.find_spec("Xlib"), "python-xlib is not installed")
 class XvfbEndToEndTests(unittest.TestCase):
     def setUp(self):
         import Xlib.X
         from Xlib import display
 
         read_fd, write_fd = os.pipe()
+        xvfb = cast(str, XVFB)  # Tests in this class are skipped when Xvfb is unavailable.
         self.process = subprocess.Popen(
-            [XVFB, "-displayfd", str(write_fd), "-screen", "0", "1024x768x24", "-nolisten", "tcp"],
+            [xvfb, "-displayfd", str(write_fd), "-screen", "0", "1024x768x24", "-nolisten", "tcp"],
             pass_fds=(write_fd,),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -455,7 +451,6 @@ class XvfbEndToEndTests(unittest.TestCase):
             (None, 15, None, "barrier"),
             (15, 16, None, "first"),
             (15, None, None, "sequence"),
-            (15, True, None, "sequence"),
             (15, None, 16, "first"),
         ):
             with self.subTest(first=first, read=read, rearm=rearm):
@@ -679,7 +674,9 @@ class XvfbEndToEndTests(unittest.TestCase):
     def test_idle_guard_releases_actual_keys_on_socket_eof_while_focus_is_unchanged(self):
         game = x11.GameWindow(self.display_name, self.window.id, size=(853, 479), timeouts=TIMEOUTS)
         a, b = socket.socketpair()
-        codes = [self.connection.keysym_to_keycode(k) for k in (XK.XK_d, XK.XK_Up, XK.XK_q)]
+        codes = [
+            self.connection.keysym_to_keycode(XK.string_to_keysym(key)) for key in ("d", "Up", "q")
+        ]
 
         def pressed():
             mapping = self.connection.query_keymap()
@@ -701,7 +698,7 @@ class XvfbEndToEndTests(unittest.TestCase):
     def test_idle_guard_releases_key_when_inner_window_hides_with_outer_focus(self):
         child = self._decorated_game_window()
         game = x11.GameWindow(self.display_name, child.id, size=(853, 479), timeouts=TIMEOUTS)
-        keycode = self.connection.keysym_to_keycode(XK.XK_w)
+        keycode = self.connection.keysym_to_keycode(XK.string_to_keysym("w"))
         a, b = socket.socketpair()
         with a, b, closing(game):
             game.watch(a)

@@ -11,6 +11,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
+from isaacvision.config.paths import nonprivate_path
+
 from .._paths import MOD_DIR
 from ..config.settings import Paths
 
@@ -216,7 +218,7 @@ def _publish(parent: int, staged: Path, name: str) -> None:
         raise OSError(error, os.strerror(error), name)
 
 
-def stage_game(game: Path, paths: Paths) -> None:
+def stage_game(game: Path, paths: Paths, *, scenario: bool = False) -> None:
     """Copy the game to a new path under the caller's private directory.
 
     ``paths.game_dir`` is the read-only original. ``paths.luasocket`` selects a
@@ -224,12 +226,15 @@ def stage_game(game: Path, paths: Paths) -> None:
     """
     game = Path(os.path.abspath(game))
     source = Path(os.path.abspath(paths.game_dir))
-    core = Path(os.path.abspath(paths.luasocket))
+    core = nonprivate_path(paths.luasocket)
     if game.is_relative_to(source) or core.is_relative_to(source):
         raise ValueError("game staging paths must be outside the original")
     if not game.name:
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), game)
-    if core == _PROJECT_MAIN:
+    if core in (
+        _PROJECT_MAIN,
+        _PROJECT_MAIN.with_name("iv_scene.lua"),
+    ):
         raise ValueError("LuaSocket and the project bootstrap must be different files")
 
     with _directory(source) as original:
@@ -252,6 +257,10 @@ def stage_game(game: Path, paths: Paths) -> None:
                 bootstrap = work / "main.lua"
                 socket = work / "core.dll"
                 _stage_file(project_dir, _PROJECT_MAIN.name, bootstrap, _BOOTSTRAP_LIMIT)
+                if scenario:
+                    _stage_file(
+                        project_dir, "iv_scene.lua", work / "iv_scene.lua", _BOOTSTRAP_LIMIT
+                    )
                 _stage_file(socket_dir, core.name, socket, _SOCKET_LIMIT)
                 _verify_directory(_PROJECT_MAIN.parent, project_dir)
                 _verify_directory(core.parent, socket_dir)
@@ -259,6 +268,8 @@ def stage_game(game: Path, paths: Paths) -> None:
                 staged.mkdir(mode=0o700)
                 _stage_runtime(original, staged)
                 bootstrap.replace(staged / _MAIN)
+                if scenario:
+                    (work / "iv_scene.lua").replace(staged / "resources/scripts/iv_scene.lua")
                 (staged / _SOCKET).parent.mkdir(exist_ok=True)
                 socket.replace(staged / _SOCKET)
                 for name in ("mods", "data"):

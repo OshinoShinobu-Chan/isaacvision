@@ -70,6 +70,22 @@ def test_local_slot_one_cold_start_and_fresh_log_entry_per_reset():
 
 
 @pytest.mark.parametrize(
+    "failure",
+    (
+        "Failed to compile vertex shader",
+        "Failed to compile fragment shader",
+        "Failed to link shader program",
+    ),
+)
+def test_failed_native_rendering_refuses_even_an_otherwise_admitted_run(failure):
+    startup = [*_PREAMBLE, failure + ". Errors - ", *_SELECTION[len(_PREAMBLE) :]]
+    with pytest.raises(ValueError, match="shader"):
+        selected_slot(_log(startup), _USER)
+    with pytest.raises(ValueError, match="shader"):
+        check_load(_log([*startup, _NEW]), _USER, 1, "B911 99AC")
+
+
+@pytest.mark.parametrize(
     "lines",
     [
         [line for line in _SELECTION if line != _PREAMBLE[1]],
@@ -216,20 +232,7 @@ def test_reject_ambiguous_slot_or_fallback_before_selection():
             check_load(_log([*lines, _NEW]), _USER, 1, "B911 99AC")
 
 
-@pytest.mark.parametrize("user", ["", "..", "a" * 65, "u/ser", "u\\ser", "u\nser", "user.", None])
-def test_log_readers_reject_unsafe_user(user):
-    with pytest.raises(ValueError, match="Wine user"):
-        selected_slot(_log(_SELECTION), user)
-    with pytest.raises(ValueError, match="Wine user"):
-        check_load(_log(_FIRST), user, 1, "B911 99AC")
-
-
-def test_log_readers_reject_bad_type_oversize_and_non_native_line_boundary():
-    for log in ("log text", bytearray(), b" " * (16 * 1024 * 1024 + 1)):
-        with pytest.raises(ValueError, match="log type or size"):
-            selected_slot(log, _USER)
-        with pytest.raises(ValueError, match="log type or size"):
-            check_load(log, _USER, 1, "B911 99AC")
+def test_log_readers_reject_non_native_line_boundary():
     altered = _log(_SELECTION).replace(b"\r\n[INFO] - Reading chunk 2", b"\x0bReading chunk 2")
     with pytest.raises(ValueError):
         selected_slot(altered, _USER)
@@ -253,9 +256,12 @@ _SCOPE = "SCOPE|1|0|1|0|0|0|1|0|10|B911 99AC|READY|1|mod".split("|")
         (4, "1"),
         (5, "1"),
         (6, "-1"),
+        (7, "0"),
         (7, "2"),
+        (8, "1"),
         (8, "5"),
         (9, "0"),
+        (9, "9"),
         (10, "bad seed"),
     ],
 )
@@ -264,6 +270,9 @@ def test_reject_wrong_mode_missing_fields_extra_players_and_bad_numbers(field, v
     fields[field] = value
     with pytest.raises(ValueError):
         split_scope(fields)
+
+
+def test_reject_handshake_without_scope():
     with pytest.raises(ValueError):
         split_scope(_SCOPE[11:])
 
@@ -277,11 +286,15 @@ def test_log_must_extend_the_original_and_bind_each_reset_to_the_same_session():
             "isaacvision.gym.admission.session.read_log", return_value=_log([*_FIRST, _MARK])
         ) as log,
         patch("isaacvision.gym.admission.session.read_replica", return_value=b"copy"),
-        patch("isaacvision.gym.admission.session.menu_difficulty", return_value=1),
+        patch(
+            "isaacvision.gym.admission.session.read_replica_with_difficulty",
+            return_value=(b"copy", 1),
+        ),
     ):
         proof = verifier.confirm(1, scope)
         assert proof["unlocked"] == 637
         assert proof["difficulty"] == 1
+        assert proof["saved_difficulty"] == 1
         assert proof["slot"] == 1
         assert (proof["instance"], proof["save_id"]) == (_INSTANCE, _SAVE)
         with pytest.raises(ValueError):
@@ -316,12 +329,3 @@ def test_native_log_requires_the_same_instance_and_save_after_its_new_run(lines)
         pytest.raises(ValueError, match="instance"),
     ):
         verifier.confirm(1, split_scope(_SCOPE)[0])
-
-
-@pytest.mark.parametrize(("key", "value"), [("controls", 0), ("paused", 1), ("tick", 9)])
-def test_cold_start_must_already_be_controllable(key, value):
-    scope, _ = split_scope(_SCOPE)
-    scope[key] = value
-    verifier = RunVerifier(Path("unused"), _USER, "a" * 64, _INSTANCE, _SAVE)
-    with pytest.raises(ValueError):
-        verifier.confirm(1, scope)

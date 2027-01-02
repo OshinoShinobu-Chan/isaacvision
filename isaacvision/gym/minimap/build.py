@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from ..config.settings import check_private_path
+from isaacvision.config.paths import nonprivate_path
 
 _RESOURCES = {
     "minimap1.png": (128, 256),
@@ -24,13 +24,6 @@ _RESOURCES = {
 }
 _METADATA = Path(__file__).with_name("metadata.xml")
 _RENAME_NOREPLACE = 1
-
-
-def _reject_symlink_components(path: Path) -> None:
-    """Reject symlinks in the requested path to avoid ambiguous destinations."""
-    for component in (path, *path.parents):
-        if component.is_symlink():
-            raise ValueError(f"symlink path component is not allowed: {component}")
 
 
 def _publish_noreplace(staging: Path, requested: Path, parent_fd: int) -> None:
@@ -79,10 +72,6 @@ def _open_directory_chain(path: Path) -> int:
         raise
 
 
-def _same_inode(left: os.stat_result, right: os.stat_result) -> bool:
-    return left.st_dev == right.st_dev and left.st_ino == right.st_ino
-
-
 def _cleanup_staging(
     parent_fd: int,
     staging_name: str,
@@ -95,25 +84,25 @@ def _cleanup_staging(
         entry = os.stat(staging_name, dir_fd=parent_fd, follow_symlinks=False)
     except OSError:
         return
-    if not _same_inode(entry, staging_identity):
+    if not os.path.samestat(entry, staging_identity):
         return
     for directory_fd, name, identity in files:
         try:
             entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
-            if _same_inode(entry, identity):
+            if os.path.samestat(entry, identity):
                 os.unlink(name, dir_fd=directory_fd)
         except OSError:
             pass
     for directory_fd, name, identity in reversed(directories):
         try:
             entry = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
-            if _same_inode(entry, identity) and stat.S_ISDIR(entry.st_mode):
+            if os.path.samestat(entry, identity) and stat.S_ISDIR(entry.st_mode):
                 os.rmdir(name, dir_fd=directory_fd)
         except OSError:
             pass
     try:
         entry = os.stat(staging_name, dir_fd=parent_fd, follow_symlinks=False)
-        if _same_inode(entry, staging_identity):
+        if os.path.samestat(entry, staging_identity):
             os.rmdir(staging_name, dir_fd=parent_fd)
     except OSError:
         pass
@@ -137,16 +126,14 @@ def build_mod(destination: Path) -> Path:
         FileNotFoundError: If the destination's parent does not exist.
         OSError: If safe atomic publication is unavailable or a filesystem operation fails.
     """
-    requested = Path(destination).expanduser()
-    if not requested.is_absolute():
-        requested = Path.cwd() / requested
+    requested = nonprivate_path(Path(destination).expanduser())
     if ".." in requested.parts:
         raise ValueError("destination path must not contain '..'")
-    requested = Path(os.path.abspath(requested))
-    check_private_path(requested)
-    _reject_symlink_components(requested)
     parent = requested.parent
-    parent_fd = _open_directory_chain(parent)
+    try:
+        parent_fd = _open_directory_chain(parent)
+    except NotADirectoryError as exc:
+        raise ValueError(f"symlink or non-directory in destination parent: {parent}") from exc
     staging_name: str | None = None
     staging_identity: os.stat_result | None = None
     directories: list[tuple[int, str, os.stat_result]] = []
@@ -155,10 +142,12 @@ def build_mod(destination: Path) -> Path:
     stack.callback(os.close, parent_fd)
     try:
         try:
-            os.stat(requested.name, dir_fd=parent_fd, follow_symlinks=False)
+            entry = os.stat(requested.name, dir_fd=parent_fd, follow_symlinks=False)
         except FileNotFoundError:
             pass
         else:
+            if stat.S_ISLNK(entry.st_mode):
+                raise ValueError(f"symlink destination is not allowed: {requested}")
             raise FileExistsError(f"destination already exists: {requested}")
         staging_name = f".{requested.name}.build-{os.urandom(12).hex()}"
         os.mkdir(staging_name, mode=0o700, dir_fd=parent_fd)
@@ -167,7 +156,7 @@ def build_mod(destination: Path) -> Path:
             staging_name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd
         )
         stack.callback(os.close, staging_fd)
-        if not _same_inode(os.fstat(staging_fd), staging_identity):
+        if not os.path.samestat(os.fstat(staging_fd), staging_identity):
             raise OSError(errno.ESTALE, "staging directory changed during creation")
 
         def open_child(parent_dir_fd: int, name: str) -> int:
@@ -180,7 +169,7 @@ def build_mod(destination: Path) -> Path:
                 dir_fd=parent_dir_fd,
             )
             stack.callback(os.close, child_fd)
-            if not _same_inode(os.fstat(child_fd), identity):
+            if not os.path.samestat(os.fstat(child_fd), identity):
                 raise OSError(errno.ESTALE, f"{name} directory changed during creation")
             return child_fd
 
@@ -216,18 +205,18 @@ def build_mod(destination: Path) -> Path:
             raise OSError(errno.ESTALE, "resource subdirectory contents changed during build")
         for parent_dir_fd, name, identity in directories:
             entry = os.stat(name, dir_fd=parent_dir_fd, follow_symlinks=False)
-            if not stat.S_ISDIR(entry.st_mode) or not _same_inode(entry, identity):
+            if not os.path.samestat(entry, identity):
                 raise OSError(errno.ESTALE, f"directory changed during build: {name}")
         if set(os.listdir(staging_fd)) != {"metadata.xml", "resources"}:
             raise OSError(errno.ESTALE, "staging contents changed during build")
         for parent_dir_fd, name, identity in files:
             entry = os.stat(name, dir_fd=parent_dir_fd, follow_symlinks=False)
-            if not stat.S_ISREG(entry.st_mode) or not _same_inode(entry, identity):
+            if not stat.S_ISREG(entry.st_mode) or not os.path.samestat(entry, identity):
                 raise OSError(errno.ESTALE, f"file changed during build: {name}")
-        if not _same_inode(os.fstat(parent_fd), os.stat(parent, follow_symlinks=False)):
+        if not os.path.samestat(os.fstat(parent_fd), os.stat(parent, follow_symlinks=False)):
             raise OSError(errno.ESTALE, "destination parent changed during build")
         staging_entry = os.stat(staging_name, dir_fd=parent_fd, follow_symlinks=False)
-        if not _same_inode(staging_entry, staging_identity):
+        if not os.path.samestat(staging_entry, staging_identity):
             raise OSError(errno.ESTALE, "staging directory changed during build")
         _publish_noreplace(Path(staging_name), requested, parent_fd)
         staging_name = None

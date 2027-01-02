@@ -59,34 +59,29 @@ def _arrived(**changes):
 
 def test_crossing_receipts_leave_ordinary_step_timing_unchanged():
     old, edge, arrived = _receipt(), _edge(), _arrived()
-    assert check_step(old, edge, 4, 24) == (False, False)
-    assert check_step(old, arrived, 4, 24) == (False, False)
+    assert check_step(old, edge, 4) == (False, False)
+    assert check_step(old, arrived, 4) == (False, False)
     check_departure(old, edge, 4)
-    check_arrival(edge, arrived, "room")
-    check_arrival(edge, _arrived(stage=2, room=1), "level")
+    assert check_arrival(edge, arrived, 258, None, 1, 2) == "room"
+    assert check_arrival(edge, _arrived(stage=2, room=1), 258, 258, -1, -1) == "level"
     with pytest.raises(ValueError):
-        check_arrival(edge, _arrived(), "level")
+        check_arrival(edge, _arrived(), 258, 260, -1, -1)
 
 
-def test_level_candidate_requires_a_queried_movement_receipt():
+def test_suppressed_direction_queries_require_a_confirmed_level_change():
     edge = _edge(queried=0, received=0)
+    check_departure(_receipt(), edge, 4)
+    check_arrival(edge, _arrived(room=1, stage=2), 258, 259, -1, -1)
     with pytest.raises(ValueError):
-        check_departure(_receipt(), edge, 4)
-    check_departure(_receipt(), edge, 4, level_candidate=True)
-    check_arrival(edge, _arrived(room=1, stage=2), "level")
+        check_arrival(edge, _arrived(), 258, None, 1, 2)
     with pytest.raises(ValueError):
-        check_arrival(edge, _arrived(), "room")
-    with pytest.raises(ValueError):
-        check_departure(_receipt(), _edge(queried=0), 4, level_candidate=True)
-    with pytest.raises(ValueError):
-        check_departure(_receipt(), edge, 4 | 256, level_candidate=True)
+        check_departure(_receipt(), edge, 4 | 256)
 
 
 @pytest.mark.parametrize(
     "changes",
     [
         dict(run=1),
-        dict(seed="B91H PXV4"),
         dict(step=10),
         dict(present=258),
         dict(controls=1),
@@ -108,10 +103,7 @@ def test_invalid_or_stale_departure_is_rejected(changes):
 @pytest.mark.parametrize(
     "changes",
     [
-        dict(run=1),
-        dict(step=12),
         dict(present=258),
-        dict(tick=23),
         dict(input_tick=21),
         dict(controls=0),
         dict(paused=1),
@@ -129,4 +121,4 @@ def test_invalid_or_stale_departure_is_rejected(changes):
 )
 def test_non_neutral_or_unconfirmed_arrival_is_rejected(changes):
     with pytest.raises(ValueError):
-        check_arrival(_edge(), _arrived(**changes), "room")
+        check_arrival(_edge(), _arrived(**changes), 258, None, 1, 2)

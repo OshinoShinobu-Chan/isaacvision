@@ -27,8 +27,8 @@
 ### 模型训练范围
 
 - **开局条件**：单人、普通以撒（`character=0`）、全成就解锁、困难模式。排除其他角色、普通难度、挑战和贪婪模式。
-- **策略输入**：只使用含 HUD 的原生 RGB。`info`、`get_state()`、日志和开局核验记录仅供诊断。
-- **训练程序**：由调用方提供。环境的奖励固定为 `0.0`，不内置训练器、教师策略或训练数据发布接口。
+- **策略输入**：原生 RGB、[同帧公开计数](#读取同帧的公开计数)、已经就绪的公开目标及此前自身按键和按住时长。`info`、`get_state()`、场景审计记录和游戏日志仅供核验。
+- **奖励和判定**：环境奖励固定为 `0.0`。任务的成败由环境外的评价器按回执和游戏反馈判定。动作验证、录制和开发复现产生的记录不能直接用作训练示范。
 
 ## 2. 安装与配置
 
@@ -90,6 +90,8 @@ luasocket = "runs/deps/socket/core.dll"
 3. 命令行或 `open_game()` 显式传入的参数。
 
 TOML 中的相对路径以**声明该键的文件所在目录**为起点。只写命令名（如 `wine`）时，启动器会在 `PATH` 中查找。
+
+在 Python 中，可以用 `from isaacvision.gym.config import load_config` 读取环境设置。调用 `cfg = load_config()` 后，将 `cfg` 传给 `open_game(config=cfg)` 可复用同一份配置，运行中修改 TOML 不会改变这份快照。如需同时读取 `[pretrain]`，使用 `isaacvision.config.load_config()`。
 
 ### 安装 Wine 和 Box64
 
@@ -278,12 +280,14 @@ uv run --locked python first_game.py
 | `action_report` | 指定本地动作报告。启动前会重新核对原始回执和配置 |
 | `startup_timeout`、`timeout` | 启动和单步超时，单位为秒，默认分别为 150 和 15 |
 | `recorder` | 传入由调用方管理的 [Recorder](#交互录制与回放) |
+| `public_hud` | 默认 `False`。设为 `True` 时可在 854×480 下读取[公开计数](#读取同帧的公开计数)，不改变 RGB 返回值 |
 
 | 方法 | 返回值或行为 |
 |---|---|
 | `env.reset(seed=12345)` | 开新局，返回 `(rgb, info)`。省略种子时随机选择 |
 | `env.step(action)` | 返回 `(rgb, reward, terminated, truncated, info)`。`reward` 固定为 `0.0` |
 | `env.observe()` | 返回最近完整画面的副本，不推进游戏 |
+| `env.observe_public()` | 启用 `public_hud` 后返回当前画面的 `PublicView`，没有有效观测时抛出 `RuntimeError` |
 | `env.get_state()` | 返回最近诊断状态的副本，不推进游戏 |
 | `env.close()` | 松开按键，关闭连接和窗口。仍须退出外层 `with` 释放实例资源 |
 | `env.takeover()` | 停止程序控制并关闭环境 |
@@ -370,6 +374,25 @@ uv run --locked python first_game.py
 | 内容 | 游戏窗口原生 RGB，含 HUD，默认隐藏小地图，不做缩放 |
 
 如需调整尺寸，在 `[display]` 中修改 `width` 和 `height`。实际窗口必须与设置一致。每个尺寸都需要对应的[动作报告](#动作验证)。
+
+### 读取同帧的公开计数
+
+按[首次启动步骤](#首次启动前验证动作)准备好 854×480 的动作报告。在源码根目录的 Python 环境中运行：
+
+```python
+from isaacvision.gym import open_game
+
+with open_game(public_hud=True) as env:
+    rgb, info = env.reset(seed=12345)
+    view = env.observe_public()
+    print(rgb.shape, view.counts, view.valid)
+```
+
+`counts` 依次为金币、炸弹和普通钥匙数；`valid` 按相同顺序标出每项是否已知。未知项为 `None`。计数和对应的有效位可以交给策略。`identity`、`observed_ns`、`ready_ns` 用于核对实例、片段、逻辑步、呈现号和就绪时间，只留在采集端。
+
+异步使用时，从 `isaacvision.gym.observation` 导入 `PublicView` 和 `counts_at`。调用 `counts_at(view, identity, deadline_ns)`，传入决策前的目标帧标识和单调时钟截止时间；错帧或迟到时三项均为 `None`。不要沿用旧值或用下一帧补齐。
+
+应在成功重置或取得新画面后、发出下一步之前读取。暂停、结束或切换片段时丢弃旧的 `view`。受控场景另有准备和审计接口，普通 `reset()` 仍按游戏原生开局。
 
 ### 隐藏小地图
 
@@ -479,6 +502,10 @@ uv run --locked python parallel_games.py
 
 运行器不启动 Steam。每个实例在自己的 `options.ini` 中设置 `SteamCloud=0` 和 `TryImportSave=0`。实验进度只写入临时存档，退出时不会同步到个人存档或 Steam 成就系统。
 
+**选择目录时，请确认实际位置。** 程序隔离配置中的游戏安装目录和只读基准，还会识别主目录下的标准存档、Steam 用户数据和 `Library/CloudStorage`。如果设置了绝对路径，也会按 `XDG_DATA_HOME`、`WINEPREFIX`、`STEAM_COMPAT_CLIENT_INSTALL_PATH`、`STEAM_COMPAT_DATA_PATH` 和 `OneDrive`、`OneDriveConsumer`、`OneDriveCommercial` 定位相应数据。
+
+普通工作目录可以叫 `remote`、`userdata`、`compatdata` 或 `OneDrive`。程序无法识别所有自定义存档位置和同步客户端。请自行避开未识别的个人目录，包括挂载点和链接指向的位置。存档导入和新建输出仍受各自的链接、归属和禁止覆盖规则约束。
+
 **更换存档基准时：**
 
 1. 创建另一份本地配置，为 `admission.baseline_file` 选择新路径。基准目录应归当前用户所有，且只有本人可写。
@@ -542,7 +569,7 @@ uv run --locked python -m tools.check
 
 | 检查 | 通过条件 |
 |---|---|
-| 代码和文档 | Ruff 检查与格式检查、Wine 启动脚本语法、文档链接和示例语法通过 |
+| 代码和文档 | Ruff 代码与格式检查、ty 静态类型检查、Wine 启动脚本语法、文档链接和示例语法通过 |
 | 自动测试 | pytest 测试全部通过，包括本机的 Landlock 隔离检查 |
 | [动作对照](#动作验证) | 在 640×360、854×480、1280×720 下，Mod 和前台键盘各覆盖 721 个动作，回执和游戏效果一致 |
 | [时序](#时序检查)与[回放](#交互录制与回放) | 在 854×480 下核验 112 个普通步和 4 个暂停恢复测试步，从磁盘重读 6 张 RGB 画面 |
@@ -553,6 +580,7 @@ uv run --locked python -m tools.check
 - **运行条件**：实机检查前，至少留出 32 GiB 可用内存和实例目录所在磁盘的 24 GiB 可用空间。若系统有 `nvidia-smi`，检查时不能有其他 GPU 计算进程。使用同一实例目录时，每次只启动一轮。
 - **报告位置**：脚本在 `paths.action_report` 的父目录中创建私有的 `regression-…/`，并打印路径。`summary.json` 记录实机检查的结果，失败时注明阶段和错误类型。动作对照启动失败时，终端可能显示 Wine 和游戏日志片段，分享前请移除个人路径等信息。旧报告和配置保持原样。需要在普通会话中使用新报告时，将相应的 `actions-854x480.json` 等路径传给 `open_game(action_report=...)`。
 - **离线检查**：仅需 Linux、Python、uv 和 Xvfb。运行 `uv run --locked python -m tools.check --offline` 检查代码、文档和不依赖本机内核隔离能力的测试。GitHub Actions 与提交前检查只运行此模式，不读取本地游戏配置或启动游戏。`--offline` 与 `--config` 不能同时使用。
+- **单独检查类型**：在源码根目录运行 `uv run --locked ty check`，检查 `isaacvision/` 和 `tools/`。基础环境允许缺少可选的 PyTorch。已[安装训练依赖](pretraining.md#准备训练环境)时，运行 `uv run --locked --python 3.12 --extra training ty check` 可同时检查 PyTorch 调用。
 
 <details>
 <summary>在后台运行完整检查并获取退出码</summary>

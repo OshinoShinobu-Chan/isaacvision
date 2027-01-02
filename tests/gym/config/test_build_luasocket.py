@@ -142,25 +142,36 @@ class BuildLuaSocketConfigTests(unittest.TestCase):
     def test_build_and_publication_cannot_write_into_originals(self):
         baseline_dir = self.root / "baseline"
         baseline_dir.mkdir()
+        cloud_root = self.root / "synced"
+        steam_root = self.root / "steam-client"
         (self.root / "game-alias").symlink_to(self.game_dir, target_is_directory=True)
         (self.root / "baseline-alias").symlink_to(baseline_dir, target_is_directory=True)
-        for build, output, message in (
-            ("game-alias/out", "out.dll", "game installation"),
-            ("cache", "game-alias/out", "game installation"),
-            ("baseline-alias/out", "out.dll", "baseline save directory"),
-            ("cache", "baseline-alias/out", "baseline save directory"),
+        with patch.dict(
+            "os.environ",
+            {
+                "OneDrive": str(cloud_root),
+                "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam_root),
+            },
         ):
-            self.config_path.write_text(
-                f'[paths]\ngame_dir="game"\nbuild_dir="{build}"\nluasocket="{output}"\n'
-                '[admission]\nbaseline_file="baseline/rep_persistentgamedata1.dat"\n'
-            )
-            with (
-                self.subTest(build=build, output=output),
-                patch.object(build_luasocket, "fetch", side_effect=AssertionError) as fetch,
+            for build, output, message in (
+                ("game-alias/out", "out.dll", "game installation"),
+                ("cache", "game-alias/out", "game installation"),
+                ("baseline-alias/out", "out.dll", "baseline save directory"),
+                ("cache", "baseline-alias/out", "baseline save directory"),
+                ("steam-client/userdata", "out.dll", "personal cloud"),
+                ("cache", "synced/output.dll", "personal cloud"),
             ):
-                with self.assertRaisesRegex(ValueError, message):
-                    build_luasocket.main(["--config", str(self.config_path)])
-                fetch.assert_not_called()
+                self.config_path.write_text(
+                    f'[paths]\ngame_dir="game"\nbuild_dir="{build}"\nluasocket="{output}"\n'
+                    '[admission]\nbaseline_file="baseline/rep_persistentgamedata1.dat"\n'
+                )
+                with (
+                    self.subTest(build=build, output=output),
+                    patch.object(build_luasocket, "fetch", side_effect=AssertionError) as fetch,
+                ):
+                    with self.assertRaisesRegex(ValueError, message):
+                        build_luasocket.main(["--config", str(self.config_path)])
+                    fetch.assert_not_called()
         self.assertFalse((self.game_dir / "out").exists())
         self.assertFalse((baseline_dir / "out").exists())
 

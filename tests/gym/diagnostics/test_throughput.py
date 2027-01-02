@@ -61,14 +61,10 @@ class _FakeGame:
         self.state = _episode((), self.instance, 0, self.pause_renders, self.replica)["start"]
         self.state["seed"] = encoded
         self.ready = monotonic_ns()
-        extra = {}
-        if self.mode != "missing-cold":
-            extra["cold_start"] = _proof(1, game_seed(self.replica), 18, self.replica)
-            extra["cold_start"]["save_id"] = self.isolation["save_id"]
+        cold_start = _proof(1, game_seed(self.replica), 18, self.replica)
+        cold_start["save_id"] = self.isolation["save_id"]
         admission = _proof(2, encoded, 10, self.replica)
         admission["save_id"] = self.isolation["save_id"]
-        if self.mode == "foreign-proof":
-            admission["instance"] = "f" * 32
         return _UnreadablePixels(), dict(
             kind="reset",
             seed=encoded,
@@ -77,8 +73,8 @@ class _FakeGame:
             paused=False,
             state=self.state,
             ready_ns=self.ready,
+            cold_start=cold_start,
             admission=admission,
-            **extra,
         )
 
     def step(self, mask):
@@ -88,12 +84,6 @@ class _FakeGame:
         selected_ns, dispatched_ns, response_ns = (monotonic_ns() for _ in range(3))
         old = self.state
         new, _ = _state(old, old["step"] + 1, mask, 2, self.pause_renders)
-        if self.mode == "bad-receipt":
-            new["input_tick"] -= 1
-        if self.mode == "other-room":
-            new["room"] += 1
-        if self.mode == "out-of-order":
-            response_ns = selected_ns - 1
         self.state = new
         old_ready, self.ready = self.ready, monotonic_ns()
         return (
@@ -130,6 +120,48 @@ class _FakeGame:
         )
 
 
+class _TamperedPipe:
+    def __init__(self, channel, mode):
+        self.channel = channel
+        self.mode = mode
+        self.previous_return = None
+
+    def __getattr__(self, name):
+        return getattr(self.channel, name)
+
+    def __enter__(self):
+        self.channel.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self.channel.__exit__(*exc)
+
+    def send(self, message):
+        kind, value = message
+        if kind == "ready":
+            if self.mode == "missing-cold":
+                del value["cold_start"]
+            if self.mode == "foreign-proof":
+                value["admission"]["instance"] = "f" * 32
+        elif kind == "step":
+            if self.mode == "bad-receipt":
+                value["state"]["input_tick"] -= 1
+            if self.mode == "other-room":
+                value["state"]["room"] += 1
+            if self.mode == "missing-queries":
+                value["state"]["triggered_queried"] = 0
+            if self.mode == "outside-scene":
+                value["state"]["x"] += 100
+            if self.mode == "out-of-order":
+                value["response_ns"] = value["selected_ns"] - 1
+            if self.mode == "overlapping-calls" and self.previous_return is not None:
+                value["called_ns"] = self.previous_return - 1
+            self.previous_return = value["returned_ns"]
+        elif kind == "closed" and self.mode == "bad-resources":
+            value[1]["process"]["user_s"] = -1.0
+        self.channel.send(message)
+
+
 def _fake_worker(config, index, seed, steps, channel):
     @contextmanager
     def fake_open(*, config):
@@ -145,7 +177,9 @@ def _fake_worker(config, index, seed, steps, channel):
         patch.object(throughput, "runtime_identity", _fake_runtime),
         patch.object(throughput, "source_hashes", _fake_sources),
     ):
-        throughput._worker(config, index, seed, steps, channel)
+        throughput._worker(
+            config, index, seed, steps, _TamperedPipe(channel, config.paths.action_report.stem)
+        )
 
 
 @pytest.fixture
@@ -213,13 +247,26 @@ def test_single_spawn_emits_path_free_recomputable_timings(config, tmp_path, mon
 
 
 @pytest.mark.parametrize(
-    "mode", ["missing-cold", "foreign-proof", "bad-receipt", "other-room", "out-of-order"]
+    ("mode", "validated"),
+    [
+        ("missing-cold", 0),
+        ("foreign-proof", 0),
+        ("bad-receipt", 0),
+        ("other-room", 0),
+        ("missing-queries", 0),
+        ("outside-scene", 0),
+        ("out-of-order", 0),
+        ("overlapping-calls", 1),
+        ("bad-resources", 6),
+    ],
 )
-def test_bad_evidence_closes_without_publishing(config, tmp_path, monkeypatch, mode):
+def test_bad_worker_payload_closes_without_publishing(
+    config, tmp_path, monkeypatch, mode, validated
+):
     monkeypatch.setattr(throughput, "_worker", _fake_worker)
     config = _mode(config, mode)
     output = tmp_path / "throughput.json"
-    with pytest.raises(RuntimeError, match="0/6 requested steps validated"):
+    with pytest.raises(RuntimeError, match=f"{validated}/6 requested steps validated"):
         throughput.run_throughput(config, instances=1, steps=6, output=output)
     assert not output.exists()
     assert (tmp_path / "closed-1").is_file()
@@ -306,7 +353,7 @@ def test_seed_wraparound_and_action_signatures():
     assert all(set(script) <= set(BASE_ACTIONS) for script in throughput._SCRIPTS)
 
 
-def test_bad_arguments_and_paths_fail_before_launch(config, tmp_path, monkeypatch):
+def test_bad_output_paths_fail_before_launch(config, tmp_path):
     game = config.paths.game_dir
     game.mkdir()
     existing = tmp_path / "existing"
@@ -317,11 +364,10 @@ def test_bad_arguments_and_paths_fail_before_launch(config, tmp_path, monkeypatc
     alias.symlink_to(game, target_is_directory=True)
     params = dict(instances=1, steps=6, output=tmp_path / "run.json")
     fail = [
-        {"instances": 3},
-        {"steps": throughput.MAX_STEPS + 1},
         {"output": existing},
         {"output": dangling},
         {"output": game / "report.json"},
+        {"output": "/" + str(game / "report.json")},
         {"output": alias / "report.json"},
         {"output": config.paths.action_report},
         {"output": tmp_path / "missing-dir" / "report.json"},
@@ -336,9 +382,10 @@ def test_bad_arguments_and_paths_fail_before_launch(config, tmp_path, monkeypatc
     assert dangling.is_symlink() and not dangling.exists()
 
 
-def test_rejects_private_paths_and_aliases_before_launch(config, tmp_path):
-    private = tmp_path / "OneDrive" / "reports"
+def test_rejects_private_paths_and_aliases_before_launch(config, tmp_path, monkeypatch):
+    private = tmp_path / "synced" / "reports"
     private.mkdir(parents=True)
+    monkeypatch.setenv("OneDrive", str(private.parent))
     alias = tmp_path / "looks-local"
     alias.symlink_to(private, target_is_directory=True)
     with patch.object(throughput, "_collect") as collect:
@@ -468,11 +515,15 @@ def test_offline_recomputes_receipts_metadata_and_metrics(config):
         throughput.check_throughput(report, config)
 
 
-def test_cli_requires_all_three_experiment_arguments():
+def test_cli_validates_workload_arguments_before_loading():
     complete = ["--instances=1", "--steps=1", "--output=throughput.json"]
     with patch.object(throughput, "load_config") as load:
         for missing in range(len(complete)):
             with pytest.raises(SystemExit) as exc:
                 throughput.main(complete[:missing] + complete[missing + 1 :])
+            assert exc.value.code == 2
+        for invalid in ("--instances=3", "--steps=0", f"--steps={throughput.MAX_STEPS + 1}"):
+            with pytest.raises(SystemExit) as exc:
+                throughput.main([*complete, invalid])
             assert exc.value.code == 2
         load.assert_not_called()

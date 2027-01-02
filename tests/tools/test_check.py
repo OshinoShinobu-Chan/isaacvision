@@ -46,7 +46,7 @@ def test_ci_requires_explicit_offline_before_snapshot(project, monkeypatch, name
     snapshot.assert_not_called()
 
 
-def test_offline_runs_four_stages_without_privately_configured_inputs(
+def test_offline_checks_code_and_tests_without_privately_configured_inputs(
     project, monkeypatch, run_stage, capsys
 ):
     monkeypatch.setenv("CI", "true")
@@ -60,10 +60,11 @@ def test_offline_runs_four_stages_without_privately_configured_inputs(
     assert [call.args[0] for call in run_stage.call_args_list] == [
         [sys.executable, "-m", "ruff", "check"],
         [sys.executable, "-m", "ruff", "format", "--check"],
+        [sys.executable, "-m", "ty", "check"],
         ["sh", "-n", "tools/wine-arm64"],
         [*_PYTEST, "-m", "not local_kernel"],
     ]
-    assert [call.args for call in snapshot.call_args_list] == [(project, None)] * 5
+    assert [call.args for call in snapshot.call_args_list] == [(project, None)] * 6
     assert not any(call.kwargs["live"] for call in run_stage.call_args_list)
     assert "PASS: Offline checks passed." in capsys.readouterr().out
 
@@ -96,17 +97,25 @@ def test_full_mode_leaves_live_config_validation_to_regression(
     if explicit:
         expected += ["--config", str(project / "custom.toml")]
     assert regression_command == expected
-    assert [call.kwargs["live"] for call in run_stage.call_args_list] == [False] * 4 + [True]
+    assert [call.kwargs["live"] for call in run_stage.call_args_list] == [False] * 5 + [True]
     assert "PASS: Full local checks passed." in capsys.readouterr().out
+
+
+def test_type_errors_stop_before_tests_and_live_regression(project, run_stage, capsys):
+    run_stage.side_effect = [0, 0, 1]
+
+    assert check.main([]) == 1
+    assert run_stage.call_args.args[0] == [sys.executable, "-m", "ty", "check"]
+    assert "stopped at Static types" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("status", [1, 5, -signal.SIGTERM])
 def test_offline_failure_stops_before_regression(project, run_stage, capsys, status):
-    run_stage.side_effect = [0, 0, 0, status]
+    run_stage.side_effect = [0, 0, 0, 0, status]
 
     assert check.main([]) == (status if status > 0 else 128 - status)
 
-    assert run_stage.call_count == 4
+    assert run_stage.call_args.args[0] == _PYTEST
     captured = capsys.readouterr()
     assert "stopped at Pytest" in captured.err
     assert "PASS:" not in captured.out
@@ -131,8 +140,8 @@ def test_edit_during_run_makes_success_stale(project, run_stage, capsys, input_p
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("before")
 
-    def edit_input(*_args, **_kwargs):
-        if run_stage.call_count == 4:
+    def edit_input(command, *_args, **_kwargs):
+        if command[:3] == _PYTEST[:3]:
             target.write_text("after")
         return 0
 
@@ -140,7 +149,7 @@ def test_edit_during_run_makes_success_stale(project, run_stage, capsys, input_p
 
     assert check.main(["--offline"]) != 0
 
-    assert run_stage.call_count == 4
+    assert run_stage.call_args.args[0] == [*_PYTEST, "-m", "not local_kernel"]
     captured = capsys.readouterr()
     assert "STALE:" in captured.err
     assert "PASS:" not in captured.out
@@ -186,14 +195,14 @@ def test_local_config_changes_via_symlink_do_not_pass(project):
 
 
 def test_inputs_changed_by_pytest_block_live_tests(project, run_stage):
-    def edit(*_args, **_kwargs):
-        if run_stage.call_count == 4:
+    def edit(command, *_args, **_kwargs):
+        if command == _PYTEST:
             (project / "isaacvision.local.toml").write_text("# changed during the suite")
         return 0
 
     run_stage.side_effect = edit
     assert check.main([]) != 0
-    assert run_stage.call_count == 4
+    assert run_stage.call_args.args[0] == _PYTEST
 
 
 def test_stage_deadline_stops_its_own_process_group(monkeypatch):

@@ -293,6 +293,30 @@ def _report(pause_renders, runtime=_RUNTIME):
     return data
 
 
+class SourceTests(unittest.TestCase):
+    def test_socket_identity_does_not_follow_a_redirected_dependency(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        profile = root / "settings.toml"
+        profile.write_text('[paths]\ngame_dir="game"\nluasocket="socket-module.dll"\n')
+        cfg = load_config(profile)
+        cloud_root = root / "synced"
+        for directory, error in (
+            (cloud_root, "personal cloud"),
+            (cfg.paths.game_dir, "outside the game"),
+        ):
+            with self.subTest(directory=directory):
+                directory.mkdir()
+                target = directory / "original.dll"
+                target.write_bytes(b"unrelated")
+                cfg.paths.luasocket.symlink_to(target)
+                try:
+                    with patch.dict("os.environ", {"OneDrive": str(cloud_root)}):
+                        with self.assertRaisesRegex(ValueError, error):
+                            verify.source_hashes(cfg)
+                finally:
+                    cfg.paths.luasocket.unlink()
+
+
 class VerifyTests(unittest.TestCase):
     def setUp(self):
         self.path = Path(self.enterContext(TemporaryDirectory())) / "report.json"
@@ -965,7 +989,7 @@ class VerifyTests(unittest.TestCase):
         first_press = episode["rows"][1]["state"]
         second_press = episode["rows"][4]["state"]
         for target, changes, error in (
-            (episode["start"], {"bombs": 0}, "no bombs"),
+            (episode["start"], {"bombs": 0}, "inconsistent bombs"),
             (first_press, {"bombs": episode["start"]["bombs"]}, "first E press"),
             (
                 first_press,
@@ -998,6 +1022,9 @@ class VerifyTests(unittest.TestCase):
             (paused, "escape_present", True, "escape_present"),
             (paused, "escape_present", paused["source_present"], "escape_present"),
             (paused, "escape_present", paused["escape_present"] + 1, "paused renders"),
+            (paused["state"], "room", paused["state"]["room"] + 1, "room"),
+            (paused["state"], "stage", paused["state"]["stage"] + 1, "stage"),
+            (paused["state"], "red_hearts", paused["state"]["red_hearts"] - 1, "red_hearts"),
             (paused["state"], "tick", paused["source_tick"] + 1, "frame pairing"),
             (paused["state"], "triggered_queried", E, "input receipts"),
             (paused["state"], "pressed_queried", SPACE, "input receipts"),
@@ -1023,18 +1050,36 @@ class VerifyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds 4 MiB"):
             verified_actions(self.path, config=self.config)
 
+    def test_missing_comparison_is_a_report_validation_error(self):
+        for path in (self.path, self.path / "missing.json"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "report"):
+                verified_actions(path, config=self.config)
+
+    def test_snapshot_report_cannot_be_redirected_into_the_game_after_loading(self):
+        directory = self.path.parent / "reports"
+        cfg = load_config(self.config, action_report=directory / "report.json")
+        cfg.paths.game_dir.mkdir()
+        (cfg.paths.game_dir / "report.json").write_bytes(b"{}")
+        directory.symlink_to(cfg.paths.game_dir)
+        with patch.object(Path, "open", side_effect=AssertionError("read from game directory")):
+            with self.assertRaisesRegex(ValueError, "outside the game"):
+                verified_actions(config=cfg)
+            with self.assertRaisesRegex(ValueError, "outside the game"):
+                verify.verified_evidence(cfg)
+
     def test_explicit_report_path_cannot_enter_a_private_directory_directly_or_via_alias(self):
-        protected = self.path.parent / "OneDrive"
+        protected = self.path.parent / "synced"
         protected.mkdir()
         alias = self.path.parent / "alias"
         alias.symlink_to(protected)
-        for path in (protected / "report.json", alias / "report.json"):
-            with (
-                self.subTest(path=path),
-                patch.object(Path, "open", side_effect=AssertionError("read a protected path")),
-                self.assertRaisesRegex(ValueError, "personal cloud data"),
-            ):
-                verified_actions(path, config=self.config)
+        with patch.dict("os.environ", {"OneDrive": str(protected)}):
+            for path in (protected / "report.json", alias / "report.json"):
+                with (
+                    self.subTest(path=path),
+                    patch.object(Path, "open", side_effect=AssertionError("read a protected path")),
+                    self.assertRaisesRegex(ValueError, "personal cloud data"),
+                ):
+                    verified_actions(path, config=self.config)
 
     def test_rejects_malformed_json(self):
         for text in ('{"passed": true, "passed": false}', '{"data": NaN}', '{"data": 1e999}', "{"):

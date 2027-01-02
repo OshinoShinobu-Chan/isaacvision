@@ -9,11 +9,15 @@ from struct import pack
 
 import pytest
 
+from isaacvision.gym.admission import save
 from isaacvision.gym.admission.save import (
+    confirm_replica,
     menu_difficulty,
+    pinned_baseline,
     read_baseline,
     read_log,
     read_replica,
+    read_replica_with_difficulty,
     stage_baseline,
     validate_unlocks,
 )
@@ -165,6 +169,107 @@ def test_read_rejects_mismatch_and_unsafe_inputs(tmp_path, unlocked_save):
         read_baseline(source, digest)
 
 
+@pytest.mark.parametrize(
+    "directory",
+    [
+        ".steam/steam/userdata/1234/250900",
+        ".local/share/Steam/steamapps/compatdata/250900",
+        ".local/share/Steam/cloud/250900",
+        ".var/app/com.valvesoftware.Steam/.local/share/Steam/userdata/123",
+        "Documents/My Games/Binding of Isaac Repentance",
+        "Documents/My Games/Binding of Isaac Repentance+",
+        ".local/share/binding of isaac rebirth",
+        "xdg/Steam/userdata/1234",
+        "synced",
+        "company/team",
+    ],
+)
+def test_baseline_refuses_private_locations_before_opening_them(tmp_path, directory, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("OneDrive", str(tmp_path / "synced"))
+    monkeypatch.setenv("OneDriveCommercial", str(tmp_path / "company"))
+    path = tmp_path / directory / "slot.dat"
+    monkeypatch.setattr(save, "_read_file", lambda *a, **kw: pytest.fail("read a private save"))
+    with pytest.raises(ValueError, match="outside personal cloud data"):
+        read_baseline(path, "0" * 64)
+
+
+def test_launch_parses_the_pinned_copy_once_and_checks_the_published_slot(
+    tmp_path, unlocked_save, monkeypatch
+):
+    source = tmp_path / "baseline"
+    source.write_bytes(unlocked_save)
+    source.chmod(0o400)
+    digest = hashlib.sha256(unlocked_save).hexdigest()
+    parse = save._parse_save
+    parsed = []
+
+    def inspect(data):
+        parsed.append(data)
+        return parse(data)
+
+    monkeypatch.setattr(save, "_parse_save", inspect)
+    with pinned_baseline(source, digest) as (stage, difficulty, checksum):
+        target, identity = stage(tmp_path)
+        assert (difficulty, checksum) == (0, digest)
+        assert target.read_bytes() == unlocked_save
+        assert os.path.samestat(identity, target.stat())
+    assert parsed == [unlocked_save]
+    assert save.baseline_digest(source) == digest
+    assert parsed == [unlocked_save]
+    source.chmod(0o600)
+    with pytest.raises(ValueError, match="unsafe"):
+        save.baseline_digest(source)
+
+
+@pytest.mark.parametrize("failed_start", [False, True])
+def test_session_detects_same_byte_replacement_even_on_failed_start(
+    tmp_path, unlocked_save, failed_start
+):
+    source = tmp_path / "baseline"
+    digest = hashlib.sha256(unlocked_save).hexdigest()
+    source.write_bytes(unlocked_save)
+    source.chmod(0o400)
+    with pytest.raises(ValueError, match="changed during this session"):
+        with pinned_baseline(source, digest) as (_, difficulty, checksum):
+            assert (difficulty, checksum) == (0, digest)
+            replacement = tmp_path / "replacement"
+            replacement.write_bytes(unlocked_save)
+            replacement.chmod(0o400)
+            replacement.replace(source)
+            if failed_start:
+                raise OSError("failed before the game started")
+
+
+def test_session_detects_a_parent_swap_during_the_final_read(tmp_path, unlocked_save, monkeypatch):
+    source = tmp_path / "admission" / "baseline"
+    source.parent.mkdir()
+    source.write_bytes(unlocked_save)
+    source.chmod(0o400)
+    read = os.pread
+
+    def swap_parent(fd, size, offset):
+        data = read(fd, size, offset)
+        source.parent.rename(tmp_path / "detached")
+        source.parent.mkdir()
+        source.write_bytes(unlocked_save)
+        source.chmod(0o400)
+        return data
+
+    with pytest.raises(ValueError, match="replaced|changed during"):
+        with pinned_baseline(source, hashlib.sha256(unlocked_save).hexdigest()):
+            monkeypatch.setattr(os, "pread", swap_parent)
+
+
+def test_replica_identity_is_for_the_exact_bytes_read_back(tmp_path, unlocked_save):
+    target = stage_baseline(unlocked_save, tmp_path)
+    assert os.path.samestat(confirm_replica(target, unlocked_save), target.stat())
+    target.write_bytes(unlocked_save[:-1] + bytes([unlocked_save[-1] ^ 1]))
+    with pytest.raises(ValueError, match="does not match"):
+        confirm_replica(target, unlocked_save)
+
+
 def test_rejected_directory_releases_fd(tmp_path, monkeypatch):
     opened = []
     original = os.open
@@ -197,9 +302,13 @@ def test_stage_rejects_links(tmp_path, unlocked_save):
 
 
 def test_invalid_save_never_creates_a_replica(tmp_path, unlocked_save):
-    with pytest.raises(ValueError):
-        stage_baseline(unlocked_save[:-1], tmp_path)
-    assert not list(tmp_path.iterdir())
+    invalid = unlocked_save[:-1]
+    source = tmp_path / "invalid.dat"
+    source.write_bytes(invalid)
+    source.chmod(0o400)
+    with pytest.raises(ValueError), pinned_baseline(source, hashlib.sha256(invalid).hexdigest()):
+        pytest.fail("a damaged baseline yielded a replica writer")
+    assert list(tmp_path.iterdir()) == [source]
 
 
 @pytest.mark.parametrize("mode", [0o600, 0o420, 0o402])
@@ -214,14 +323,19 @@ def test_baseline_rejects_any_write_bit(tmp_path, unlocked_save, mode):
 def test_replica_permissions_and_unlocks(tmp_path, unlocked_save):
     path = stage_baseline(unlocked_save, tmp_path)
     assert read_replica(path) == unlocked_save
+    assert read_replica_with_difficulty(path) == (unlocked_save, 0)
     for mode in (0o620, 0o602):
         path.chmod(mode)
         with pytest.raises(ValueError):
             read_replica(path)
+        with pytest.raises(ValueError):
+            read_replica_with_difficulty(path)
     path.chmod(0o600)
     path.write_bytes(unlocked_save[:33] + b"\0" + unlocked_save[34:])
     with pytest.raises(ValueError):
         read_replica(path)
+    with pytest.raises(ValueError):
+        read_replica_with_difficulty(path)
 
 
 @pytest.mark.parametrize("reader", [read_replica, read_log])
@@ -243,14 +357,18 @@ def test_reject_links_and_different_owner(tmp_path, monkeypatch, unlocked_save, 
 
 
 @pytest.mark.parametrize("difficulty,page", [(0, 0), (1, 0), (2, 0), (256, 0), (1, 1), (0, 256)])
-def test_menu_settings(unlocked_save, difficulty, page):
+def test_menu_settings(tmp_path, unlocked_save, difficulty, page):
     data = unlocked_save[:3804] + pack("<II", difficulty, page) + unlocked_save[3812:]
+    path = stage_baseline(data, tmp_path)
     assert validate_unlocks(data) is None
     if page == 0 and difficulty in (0, 1):
         assert menu_difficulty(data) == difficulty
+        assert read_replica_with_difficulty(path) == (data, difficulty)
     else:
         with pytest.raises(ValueError):
             menu_difficulty(data)
+        with pytest.raises(ValueError):
+            read_replica_with_difficulty(path)
     for invalid in (data[:-1], data[:33] + b"\0" + data[34:]):
         with pytest.raises(ValueError):
             menu_difficulty(invalid)

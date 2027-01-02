@@ -7,14 +7,14 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from isaacvision.gym.config import DEFAULT_CONFIG, load_config, validate_size
-from isaacvision.gym.config.settings import check_private_path
+from isaacvision.gym.diagnostics import verified_actions
 
 
 class SettingsTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.local = self.root / "local.toml"
-        self.enterContext(patch("isaacvision.gym.config.settings._LOCAL_CONFIG", self.local))
+        self.enterContext(patch("isaacvision.config.loader._LOCAL_CONFIG", self.local))
 
     def test_each_layer_resolves_its_own_paths_and_explicit_file_skips_local(self):
         defaults = load_config()
@@ -52,13 +52,25 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(override.admission.baseline_file, self.root / "fixture/slot.dat")
         self.assertEqual(override.admission.baseline_sha256, "a" * 64)
 
+    def test_unused_baseline_does_not_block_loading_a_display(self):
+        from isaacvision.config import load_config as load_project
+        from isaacvision.gym.admission.import_save import import_save
+
+        for file, root in (("baseline.dat", "/" + str(self.local)), ("try/../data", self.local)):
+            self.local.write_text(f'[admission]\nbaseline_file="{file}"\n')
+            for load in (load_config, load_project):
+                with self.subTest(load=load, file=file):
+                    cfg = load(root)
+                    self.assertFalse(cfg.with_minimap(False).display.hide_minimap)
+                    with self.assertRaisesRegex(ValueError, "unambiguous"):
+                        import_save(self.root / "detached.dat", cfg)
+            self.assertFalse((self.root / "try").exists())
+
     def test_reject_missing_ambiguous_or_unsafe_baseline_before_launch(self):
         for setting in (
             'baseline_file=""',
             'baseline_file="file/"',
-            'baseline_file="try/../data"',
             'baseline_file="folder//save"',
-            'baseline_file="game/slot.dat"',
             "baseline_file=true",
             'baseline_sha256=""',
             'baseline_sha256="' + "A" * 64 + '"',
@@ -70,85 +82,27 @@ class SettingsTests(unittest.TestCase):
                 self.local.write_text('[paths]\ngame_dir="game"\n[admission]\n' + setting)
                 load_config()
 
-    def test_admission_rejects_personal_and_synced_directories_lexically(self):
-        for directory in (
-            ".steam/steam/UsErDaTa/1234/250900",
-            "SteamLibrary/steamapps/compatdata/250900",
-            "Steam/cloud/250900",
-            "remote",
-            "prefix/drive_c/users/alice/Documents/My Games/Binding of Isaac Repentance",
-            "Documents/My Games/Binding of Isaac Repentance+",
-            "OneDrive - Studio",
-            "Dropbox",
-            "Nextcloud",
-            "Library/CloudStorage/GoogleDrive-alice",
-        ):
-            with self.subTest(directory=directory):
-                self.local.write_text(f'[admission]\nbaseline_file="{directory}/slot.dat"\n')
-                with (
-                    patch("isaacvision.gym.config.settings.os.path.realpath") as resolve,
-                    self.assertRaisesRegex(ValueError, "outside personal cloud data"),
-                ):
-                    load_config()
-                resolve.assert_not_called()
+    def test_socket_selection_cannot_erase_a_protected_parent(self):
+        from isaacvision.gym.diagnostics.verify import source_hashes
 
-    def test_operational_paths_reject_aliases_and_protected_directory_endpoints(self):
-        private = self.root / "OneDrive"
-        private.mkdir()
-        (self.root / "alias").symlink_to(private, target_is_directory=True)
-        for setting, value in (
-            ("temp_dir", "OneDrive"),
-            ("temp_dir", "alias"),
-            ("build_dir", "Steam/userdata"),
-            ("build_dir", "alias/cache"),
-            ("action_report", "alias/actions-{width}.json"),
-            ("luasocket", "alias/socket/core.dll"),
-            ("luasocket", "OneDrive/../core.dll"),
-        ):
-            with self.subTest(setting=setting, value=value):
-                self.local.write_text(f'[paths]\n{setting}="{value}"\n')
-                with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
-                    load_config()
-
-    def test_game_installation_is_allowed_and_operational_paths_must_stay_outside_it(self):
-        game = self.root / ".steam/steam/steamapps/common/The Binding of Isaac Rebirth"
-        game.mkdir(parents=True)
-        check_private_path(game)
-        (self.root / "game-alias").symlink_to(game, target_is_directory=True)
-        profile = f'[paths]\ngame_dir="{game}"\n'
-        self.local.write_text(profile + 'temp_dir="tmp/steam/steamapps"\n')
+        cloud_root = self.root / "synced"
+        cloud_root.mkdir()
+        self.local.write_text('[paths]\nluasocket="synced/../core.dll"\n')
         cfg = load_config()
-        self.assertEqual(cfg.paths.game_dir, game)
-        self.assertEqual(cfg.paths.temp_dir, self.root / "tmp/steam/steamapps")
-        for setting, value in (
-            ("temp_dir", "game-alias/work"),
-            ("action_report", "game-alias/report.json"),
-            ("build_dir", "game-alias/cache"),
-            ("luasocket", "game-alias/core.dll"),
-        ):
-            with self.subTest(setting=setting):
-                self.local.write_text(profile + f'{setting}="{value}"\n')
-                with self.assertRaisesRegex(ValueError, "outside the game installation"):
-                    load_config()
-
-    def test_public_check_rejects_resolved_private_files_and_accepts_safe_missing_paths(self):
-        (self.root / "slot.dat").symlink_to(self.root / "OneDrive/missing.dat")
-        with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
-            check_private_path(self.root / "slot.dat")
-        self.local.write_text('[admission]\nbaseline_file="slot.dat"\n')
-        with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
-            load_config()
-        self.assertIsNone(
-            check_private_path(self.root / "tmp/Binding of Isaac Repentance/slot.dat")
-        )
+        with patch.dict("os.environ", {"OneDrive": str(cloud_root)}):
+            with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
+                source_hashes(cfg)
 
     def test_expanded_report_filename_cannot_point_to_private_data(self):
-        (self.root / "report-1280.json").symlink_to(self.root / "OneDrive/missing.json")
+        cloud_root = self.root / "synced"
+        (self.root / "report-1280.json").symlink_to(cloud_root / "missing.json")
         self.local.write_text(
             '[paths]\naction_report="report-{width}.json"\n[display]\nwidth=1280\n'
         )
-        with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
-            load_config()
+        cfg = load_config()
+        with patch.dict("os.environ", {"OneDrive": str(cloud_root)}):
+            with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
+                verified_actions(config=cfg)
 
     def test_running_snapshot_is_independent_of_subsequent_edits(self):
         self.local.write_text("[timeouts]\nstep = 2.25\n")
@@ -200,15 +154,16 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(hidden.with_minimap(False), native)
 
     def test_selected_minimap_report_is_checked_for_cloud_aliases(self):
+        private_root = self.root / "synced"
         self.local.write_text(
             '[paths]\naction_report="actions-{minimap}.json"\n[display]\nhide_minimap=false\n'
         )
-        (self.root / "actions-hidden.json").symlink_to(self.root / "OneDrive/missing.json")
-        native = load_config()
-        with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
-            native.with_minimap(True)
-        with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
-            load_config(hide_minimap=True)
+        (self.root / "actions-hidden.json").symlink_to(private_root / "report.json")
+        with patch.dict("os.environ", {"OneDrive": str(private_root)}):
+            native = load_config()
+            for cfg in (native.with_minimap(True), load_config(hide_minimap=True)):
+                with self.assertRaisesRegex(ValueError, "outside personal cloud data"):
+                    verified_actions(config=cfg)
         self.local.write_text(
             '[paths]\naction_report="actions-{minimap}.json"\n[display]\nhide_minimap=true\n'
         )
@@ -220,6 +175,13 @@ class SettingsTests(unittest.TestCase):
                 self.assertIs(cfg.display.hide_minimap, True)
                 self.assertEqual(cfg.paths.action_report, explicit)
                 self.assertEqual(cfg.with_minimap(False).paths.action_report, explicit)
+
+    def test_explicit_report_does_not_expand_an_unused_template(self):
+        self.local.write_text('[paths]\naction_report="actions-{unused}.json"\n')
+        explicit = self.root / "chosen.json"
+        cfg = load_config(action_report=explicit)
+        self.assertEqual(cfg.paths.action_report, explicit)
+        self.assertEqual(cfg.with_minimap(False).paths.action_report, explicit)
 
     def test_hide_minimap_is_a_strict_boolean(self):
         self.assertTrue(load_config().display.hide_minimap)

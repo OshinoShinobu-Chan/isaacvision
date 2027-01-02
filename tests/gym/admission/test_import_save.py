@@ -112,6 +112,27 @@ def test_first_import_prints_a_private_pin_and_leaves_the_config_untouched(
     assert import_save(source, profile) == target
 
 
+def test_reusing_a_baseline_parses_the_identical_bytes_only_once(
+    tmp_path, monkeypatch, unlocked_save
+):
+    from isaacvision.gym.admission import save
+
+    config, target, _ = _config(tmp_path, unlocked_save)
+    source = tmp_path / "source.dat"
+    source.write_bytes(unlocked_save)
+    assert import_save(source, config) == target
+    parsed = []
+    parse = save._parse_save
+
+    def track(data):
+        parsed.append(data)
+        return parse(data)
+
+    monkeypatch.setattr(save, "_parse_save", track)
+    assert import_save(source, config) == target
+    assert parsed == [unlocked_save]
+
+
 def test_zip_reads_only_the_unique_first_slot(tmp_path, unlocked_save):
     config, target, digest = _config(tmp_path, unlocked_save)
     archive = tmp_path / "detached.ZIP"
@@ -235,14 +256,16 @@ def test_import_refuses_oversized_input(tmp_path, unlocked_save, extension, limi
 @pytest.mark.parametrize(
     "directory",
     [
-        "Steam/userdata/250900/remote",
-        "SteamLibrary/steamapps/compatdata/250900",
-        "OneDrive",
-        "remote",
-        "prefix/drive_c/users/alice/Documents/My Games/Binding of Isaac Repentance",
+        "client/userdata/1234/250900/remote",
+        "client/steamapps/compatdata/250900",
+        "sync",
+        "Documents/My Games/Binding of Isaac Repentance",
     ],
 )
-def test_import_refuses_protected_output_paths(tmp_path, unlocked_save, directory):
+def test_import_refuses_protected_output_paths(tmp_path, unlocked_save, directory, monkeypatch):
+    monkeypatch.setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", str(tmp_path / "client"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("OneDrive", str(tmp_path / "sync"))
     config, target, _ = _config(tmp_path, unlocked_save, f"{directory}/{_SLOT}")
     input_file = tmp_path / "detached.dat"
     input_file.write_bytes(unlocked_save)
@@ -253,9 +276,12 @@ def test_import_refuses_protected_output_paths(tmp_path, unlocked_save, director
 
 @pytest.mark.parametrize(
     "directory",
-    ["Steam/userdata", "Steam/Cloud", "Dropbox", "Documents/My Games/Binding of Isaac Repentance"],
+    ["client/userdata", "client/cloud", "sync", "Documents/My Games/Binding of Isaac Repentance"],
 )
-def test_import_refuses_protected_input_paths(tmp_path, unlocked_save, directory):
+def test_import_refuses_protected_input_paths(tmp_path, unlocked_save, directory, monkeypatch):
+    monkeypatch.setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", str(tmp_path / "client"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("OneDrive", str(tmp_path / "sync"))
     config, target, _ = _config(tmp_path, unlocked_save)
     input_file = tmp_path / directory / "detached.dat"
     with pytest.raises(ValueError, match="outside personal cloud data"):
@@ -263,7 +289,8 @@ def test_import_refuses_protected_input_paths(tmp_path, unlocked_save, directory
     assert not target.parent.exists()
 
 
-def test_import_refuses_alias_of_private_input_before_opening(tmp_path, unlocked_save):
+def test_import_refuses_alias_of_private_input_before_opening(tmp_path, unlocked_save, monkeypatch):
+    monkeypatch.setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", str(tmp_path / "Steam"))
     config, target, _ = _config(tmp_path, unlocked_save)
     (tmp_path / "alias").symlink_to(tmp_path / "Steam/userdata/1234", target_is_directory=True)
     with pytest.raises(ValueError, match="outside personal cloud data"):
@@ -271,11 +298,9 @@ def test_import_refuses_alias_of_private_input_before_opening(tmp_path, unlocked
     assert not target.parent.exists()
 
 
-def test_import_accepts_detached_input_under_unrelated_steam_named_directories(
-    tmp_path, unlocked_save
-):
-    config, target, digest = _config(tmp_path, unlocked_save)
-    input_file = tmp_path / "tmp/Steam/steamapps/detached.dat"
+def test_detached_files_can_use_unrelated_directory_names(tmp_path, unlocked_save):
+    config, target, digest = _config(tmp_path, unlocked_save, f"remote/userdata/{_SLOT}")
+    input_file = tmp_path / "work/OneDrive/Steam/steamapps/compatdata/detached.dat"
     input_file.parent.mkdir(parents=True)
     input_file.write_bytes(unlocked_save)
     assert import_save(input_file, config) == target
@@ -291,10 +316,11 @@ def test_import_rejects_sources_from_configured_game_dir(tmp_path, unlocked_save
     assert not target.parent.exists()
 
 
-def test_import_rechecks_baseline_target_for_reused_config(tmp_path, unlocked_save):
+def test_import_rechecks_baseline_target_for_reused_config(tmp_path, unlocked_save, monkeypatch):
     config, target, _ = _config(tmp_path, unlocked_save)
     settings = load_config(config)
-    private = tmp_path / "OneDrive"
+    private = tmp_path / "sync"
+    monkeypatch.setenv("OneDrive", str(private))
     private.mkdir()
     target.parents[1].symlink_to(private, target_is_directory=True)
     input_file = tmp_path / "detached.dat"

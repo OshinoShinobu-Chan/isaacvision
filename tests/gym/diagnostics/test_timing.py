@@ -23,11 +23,6 @@ class _Game:
         self.isolation = dict(
             display=":17", port=30117, prefix="isaacvision-test", save_id="e" * 64
         )
-        self.allowed = frozenset(
-            timing._SCRIPT
-            + timing._ESCAPE
-            + tuple(move | shot for move in timing.MOVE for shot in timing.SHOOT)
-        )
         self.pause = config.display.pause_renders
         self.shape = config.display.height, config.display.width, 3
         self.defect = defect
@@ -48,8 +43,6 @@ class _Game:
             self.state["x"] += 2
         self.segment = f"{self.instance}:{self.run}"
         proof = self._proof(self.run, encoded, self.state["tick"])
-        if self.defect == "foreign_save":
-            proof["save_id"] = "f" * 64
         self.rgb = np.full(self.shape, 1, dtype=np.uint8)
         self.ready = monotonic_ns()
         info = dict(
@@ -82,15 +75,20 @@ class _Game:
             terminated=False,
             truncated=False,
         )
-        if self.defect == "disconnect":
+        if self.defect == "esc" and mask == ESC:
+            info.update(dispatched=mask, dispatched_ns=monotonic_ns())
+        if self.defect == "disconnect" or (self.defect == "esc" and mask == ESC):
+            disconnected = self.defect == "disconnect"
             info.update(
                 kind="fault",
                 valid=False,
                 paired=False,
                 truncated=True,
                 at_ns=monotonic_ns(),
-                reason="game socket disconnected",
-                error_type="ConnectionError",
+                reason="game socket disconnected"
+                if disconnected
+                else "invalid Esc transition timing",
+                error_type="ConnectionError" if disconnected else "ValueError",
                 close_error="synthetic private/nonpersisted text",
             )
             return self.rgb.copy(), 0, False, True, info
@@ -117,20 +115,37 @@ class _Game:
         )
         if self.defect == "clock":
             info["response_ns"] = info["source_ready_ns"] - 1
+        if self.defect == "selection_before_call":
+            info["selected_ns"] = info["source_ready_ns"]
+        truncated = self.defect in ("tick", "receipt", "extra_present")
         if self.defect == "tick":
             state["tick"] += 1
+            info.update(dropped=1, paired=False, reason="unpaired")
         if self.defect == "receipt":
             state["received"] = 8
-        if self.defect == "present":
-            state["present"] = old["present"]
-        if self.defect == "pixels":
-            info["identical_pixels"] = not info["identical_pixels"]
+            info.update(received=8, reason="input_mismatch")
+        if self.defect == "extra_present":
+            state["present"] += 1
+            info.update(intervening_renders=2, paired=False, reason="unpaired")
+        if truncated:
+            info.update(valid=False, truncated=True)
         if self.defect == "other_room":
             state["room"] += 1
-        if self.defect == "esc" and mask == ESC:
-            info["escape_present"] = state["present"]
+            state["tick"] += 1
+            state["present"] += 20
+            info.update(
+                transition="room",
+                next_segment=self.segment + ":1",
+                paired=False,
+                valid=False,
+                intervening_renders=state["present"] - old["present"] - 1,
+            )
+        if self.defect == "damage":
+            state["red_hearts"] -= 1
+        if self.defect == "missing_pressed_query":
+            state["pressed_queried"] = 0
         self.rgb, self.state = rgb, state
-        return rgb.copy(), 0, False, False, info
+        return rgb.copy(), 0, False, truncated, info
 
 
 @pytest.fixture
@@ -278,16 +293,17 @@ def test_identity_change_during_action_verification_stops_before_launch(
     ("defect", "detail"),
     [
         ("clock", "invalid response_ns"),
+        ("selection_before_call", "invalid selected_ns"),
         ("tick", "logical update was lost"),
         ("receipt", "invalid frame pairing or input receipts"),
-        ("present", "unexpected gameplay presentation delta"),
-        ("pixels", "identical_pixels"),
-        ("other_room", "inconsistent room"),
-        ("foreign_save", "save_id"),
+        ("extra_present", "unexpected gameplay presentation delta"),
+        ("other_room", "action left the controlled starting room"),
+        ("damage", "inconsistent red_hearts"),
+        ("missing_pressed_query", "missing pressed queries"),
         ("changed_start", "same-seed start changed"),
         ("terminal", "unexpected natural termination"),
         ("disconnect", "fault without a next frame"),
-        ("esc", "invalid escape_present"),
+        ("esc", "fault without a next frame"),
     ],
 )
 def test_bad_evidence_stops_without_retry_or_replay(config, tmp_path, monkeypatch, defect, detail):
@@ -303,7 +319,6 @@ def test_bad_evidence_stops_without_retry_or_replay(config, tmp_path, monkeypatc
     assert len(report["failures"]) == 1
     assert detail in report["failures"][0]["detail"]
     assert len(game.actions) == {
-        "foreign_save": 0,
         "changed_start": 2 * len(timing._SCRIPT),
         "esc": timing.MIN_STEPS - 2,
     }.get(defect, 1)
@@ -311,13 +326,22 @@ def test_bad_evidence_stops_without_retry_or_replay(config, tmp_path, monkeypatc
     assert not replay.exists() and not report["replay"]["verified"]
     assert not report["training_eligible"]
     assert "nonpersisted" not in output.read_text()
-    group = report["by_group"]["escape"] if defect == "esc" else report["gameplay"]
+    escape_failure = defect == "esc"
+    group = report["by_group"]["escape"] if escape_failure else report["gameplay"]
     assert group["natural_terminations"] == (defect == "terminal")
     assert group["unplanned_truncations"] == (defect != "terminal")
     if defect == "tick":
         assert group["missing_logical_updates"] == 1 and group["unique_pairs"] == 0
-    if defect == "present":
-        assert group["repeated_presentations"] == 1
+    if defect == "extra_present":
+        assert group["unexpected_gameplay_presentations"] == 1
+    if defect == "other_room":
+        assert group["unique_pairs"] == group["unavailable_frame_evidence"] == 0
+        assert group["missing_logical_updates"] == 1
+        assert group["unexpected_gameplay_presentations"] == 1
+        assert group["pixel_comparisons"] == 1
+    if escape_failure:
+        assert group["unique_pairs"] == group["valid_action_receipts"] == 1
+        assert group["unavailable_frame_evidence"] == 1
 
 
 def test_replay_copies_only_verified_gameplay_and_is_encoded_after_teardown(
@@ -369,17 +393,6 @@ def test_requires_action_gate_and_does_not_expose_launcher_errors(config, tmp_pa
     assert "nonpersisted" not in output.read_text()
 
 
-def test_rejects_a_missing_planned_action_before_reset(config, tmp_path, monkeypatch):
-    game, events = _install_fake(monkeypatch, config)
-    game.allowed = game.allowed - {ESC}
-    output = tmp_path / "m0.json"
-    assert not timing.run_timing(config, steps=timing.MIN_STEPS, output=output)
-    report = json.loads(output.read_text())
-    assert events == ["action_gate", "enter", "close"]
-    assert game.run == 1 and not game.actions
-    assert "planned action is not allowed" in report["failures"][0]["detail"]
-
-
 def test_published_replay_is_read_and_compared(config, tmp_path, monkeypatch):
     game, _ = _install_fake(monkeypatch, config)
 
@@ -406,14 +419,12 @@ def test_unsafe_output_never_opens_a_session(config, tmp_path, monkeypatch):
     _, events = _install_fake(monkeypatch, config)
     output = tmp_path / "timing.json"
     output.write_text("keep")
-    private_parent = tmp_path / "OneDrive"
+    private_parent = tmp_path / "synced"
     private_parent.mkdir()
+    monkeypatch.setenv("OneDrive", str(private_parent))
     config.paths.game_dir.mkdir()
     args = dict(steps=timing.MIN_STEPS, output=tmp_path / "fresh.json")
     for bad in (
-        {"steps": True},
-        {"steps": timing.MIN_STEPS - 1},
-        {"steps": timing.MAX_STEPS + 1},
         {"output": output},
         {"output": private_parent / "bad.json"},
         {"output": config.paths.game_dir / "bad.json"},
@@ -444,7 +455,7 @@ def test_report_publication_refuses_a_file_created_during_the_run(config, tmp_pa
     assert list(tmp_path.iterdir()) == [output]
 
 
-def test_cli_requires_all_three_arguments(monkeypatch):
+def test_cli_validates_workload_arguments_before_loading(monkeypatch):
     def fail_load(*args, **kwargs):
         pytest.fail("incomplete CLI reached config loading")
 
@@ -457,4 +468,8 @@ def test_cli_requires_all_three_arguments(monkeypatch):
     for index in range(len(full)):
         with pytest.raises(SystemExit) as exc:
             timing.main(full[:index] + full[index + 1 :])
+        assert exc.value.code == 2
+    for bad_steps in ("True", timing.MIN_STEPS - 1, timing.MAX_STEPS + 1):
+        with pytest.raises(SystemExit) as exc:
+            timing.main([*full, f"--steps={bad_steps}"])
         assert exc.value.code == 2

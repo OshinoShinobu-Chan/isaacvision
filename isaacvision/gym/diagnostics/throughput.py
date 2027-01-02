@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import math
 import multiprocessing as mp
 import os
@@ -12,36 +11,39 @@ import re
 import resource
 import signal
 import sys
+from collections.abc import Collection, Iterable
 from dataclasses import asdict
 from itertools import pairwise
-from multiprocessing.connection import wait
+from multiprocessing.connection import Connection, wait
 from pathlib import Path
 from statistics import mean
 from time import monotonic, monotonic_ns
+from types import FrameType
+from typing import Any, NoReturn, cast
 
-from ..bridge.actions import CANDIDATES, DIRECTION_MASK, KEYS
-from ..bridge.protocol import FRAME_FIELDS, game_seed
+from isaacvision.config.paths import checked_path
+
+from ..bridge.actions import KEYS
+from ..bridge.protocol import Frame, encode_seed
 from ..config import Config, load_config
-from ..config.settings import check_private_path
-from ..env import open_game
+from ..env import IsaacEnv, open_game
 from .compare import _publish
 from .runtime_identity import runtime_identity
 from .verify import (
     GAME_VERSION,
-    MAX_REPORT_BYTES,
-    _admission,
+    _cold_start,
+    _decode_report,
     _fields,
-    _finite_number,
-    _frame,
     _isolation,
     _ordered,
+    _read_report,
     _require,
     _reset_admission,
+    _reset_frame,
     _step,
-    _unique_object,
-    check_comparison,
     render_settings,
     source_hashes,
+    verified_evidence,
 )
 
 MAX_STEPS = 240
@@ -61,10 +63,9 @@ _RECEIPT_KEYS = (
     "dispatched received selected_ns dispatched_ns response_ns ready_ns terminated truncated "
     "valid paired dropped intervening_renders paused identical_pixels"
 ).split()
-_FRAME_KEYS = frozenset(FRAME_FIELDS)
 _STEP_KEYS = {*_RECEIPT_KEYS, "called_ns", "returned_ns", "state"}
 _RESET_TIMES = ("opened_ns", "opened_ready_ns", "reset_started_ns", "ready_ns", "reset_finished_ns")
-_SESSION_KEYS = {
+_READY_KEYS = {
     *_RESET_TIMES,
     "instance",
     "isolation",
@@ -74,11 +75,8 @@ _SESSION_KEYS = {
     "cold_start",
     "admission",
     "evidence",
-    "gate_seen_ns",
-    "closed_ns",
-    "resources",
-    "steps",
 }
+_SESSION_KEYS = _READY_KEYS | {"gate_seen_ns", "closed_ns", "resources", "steps"}
 _RESOURCE_SCOPE = (
     "Linux getrusage: each process lifetime to readout; waited_children.max_rss_kib "
     "is a largest-child watermark, not a sum or concurrent peak. Unreaped/detached "
@@ -90,39 +88,30 @@ class _Cancelled(BaseException):
     pass
 
 
-def _interrupt(_signum, _frame):
+def _interrupt(_signum: int, _frame: FrameType | None) -> NoReturn:
     # Preserve the launcher's context unwinding if a second signal arrives.
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise _Cancelled
 
 
-def _interrupt_coordinator(_signum, _frame):
+def _interrupt_coordinator(_signum: int, _frame: FrameType | None) -> NoReturn:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise KeyboardInterrupt
 
 
-def _seed(base, index):
+def _seed(base: int, index: int) -> int:
     return (base - 1 + index) % 0xFFFFFFFF + 1
 
 
-def _output_path(path, config):
+def _output_path(path: Path | str, config: Config) -> Path:
     raw = os.fspath(path)
-    path = Path(raw).expanduser()
-    check_private_path(path)
+    path = checked_path(Path(raw).expanduser())
     _require(
-        bool(path.name)
-        and not raw.endswith("/")
-        and ".." not in path.parts
-        and not re.search(r"[\x00-\x1f\x7f]", raw),
+        bool(path.name) and not raw.endswith("/") and not re.search(r"[\x00-\x1f\x7f]", raw),
         "output must specify an unambiguous new file",
     )
-    path = path.absolute()
     if path.exists() or path.is_symlink():
         raise FileExistsError("refusing to overwrite the throughput report")
-    _require(
-        not any(parent.is_symlink() for parent in path.parents),
-        "output directory cannot contain symlinks",
-    )
     _require(path.parent.is_dir(), "output directory must already exist")
     _require(
         not path.is_relative_to(config.paths.game_dir.resolve())
@@ -133,18 +122,8 @@ def _output_path(path, config):
     return path
 
 
-def _read_report(path, label):
-    check_private_path(path)
-    _require(path.is_file() and not path.is_symlink(), f"expected a regular local {label} report")
-    with path.open("rb") as stream:
-        data = stream.read(MAX_REPORT_BYTES + 1)
-    _require(len(data) <= MAX_REPORT_BYTES, f"{label} report exceeds 4 MiB")
-    return data
-
-
-def _evidence(config, comparison=None):
-    if comparison is None:
-        comparison = _read_report(config.paths.action_report, "comparison")
+def _evidence(config: Config) -> dict[str, object]:
+    comparison = _read_report(config.paths.action_report, "comparison", config)
     return dict(
         runtime_identity=runtime_identity(config),
         sources=source_hashes(config),
@@ -152,144 +131,102 @@ def _evidence(config, comparison=None):
     )
 
 
-def _keys(record, expected, where):
-    _require(isinstance(record, dict) and record.keys() == expected, f"{where}: unexpected fields")
+def _keys(record: object, expected: set[str], where: str) -> dict[str, Any]:
+    if not isinstance(record, dict) or record.keys() != expected:
+        raise ValueError(f"{where}: unexpected fields")
+    return record
 
 
-def _reset(env, config, seed, opened_ns, opened_ready_ns):
-    _require(env.control == config.runtime.control, "launcher returned an unexpected controller")
-    _require(env.allowed == frozenset(CANDIDATES), "launcher did not admit all 721 actions")
-    identity = {"instance": env.instance, "isolation": env.isolation}
-    _isolation(identity, "launcher")
+def _reset(env: IsaacEnv, seed: int, opened_ns: int, opened_ready_ns: int) -> dict:
     reset_started_ns = monotonic_ns()
     _, start = env.reset(seed=seed)
     reset_finished_ns = monotonic_ns()
-    encoded = game_seed(seed)
-    _ordered(start, ("ready_ns",), reset_started_ns, reset_finished_ns, "reset")
-    segment = f"{env.instance}:2"
-    _fields(
-        start,
-        dict(kind="reset", instance=env.instance, segment=segment, seed=encoded, paused=False),
-        "reset",
-    )
-    session = dict(
-        **identity,
+    return dict(
+        instance=env.instance,
+        isolation=env.isolation,
         seed=seed,
-        segment=segment,
+        segment=start["segment"],
         opened_ns=opened_ns,
         opened_ready_ns=opened_ready_ns,
         reset_started_ns=reset_started_ns,
         reset_finished_ns=reset_finished_ns,
         ready_ns=start["ready_ns"],
-        start=start.get("state"),
-        cold_start=start.get("cold_start"),
-        admission=start.get("admission"),
+        start=start["state"],
+        cold_start=start["cold_start"],
+        admission=start["admission"],
     )
-    state = _check_reset(session, config, seed, "reset")
-    session["start"] = state
-    return session, state
 
 
-def _check_reset(session, config, seed, where):
-    instance, _, _, _, save_id = _isolation(session, where)
+def _check_start(
+    session: dict, config: Config, index: int, lower: int, upper: int, where: str
+) -> tuple[Frame, tuple[str, str, int, str, str]]:
+    _ordered(session, _RESET_TIMES, lower, upper, where)
+    identity = _isolation(session, where)
+    instance, _, _, _, save_id = identity
+    seed = _seed(config.runtime.comparison_seed, index)
     _fields(session, dict(seed=seed, segment=f"{instance}:2"), where)
-    _keys(session["start"], _FRAME_KEYS, where)
-    state = _frame(session["start"], game_seed(seed), where)
-    _fields(
-        state,
-        dict(
-            run=2,
-            step=0,
-            stage=1,
-            character=0,
-            controls=1,
-            clear=1,
-            paused=0,
-            queried=0,
-            received=0,
-            interim_queried=0,
-            interim_received=0,
-            input_tick=0,
-            pressed_queried=0,
-            pressed_received=0,
-            triggered_queried=0,
-            triggered_received=0,
-            buttons=0,
-            held_shoot=0,
-            extra_animation=0,
-            frozen_renders=0,
-        ),
-        where,
-    )
+    state = _reset_frame(session["start"], encode_seed(seed), 2, where)
     baseline = config.admission.baseline_sha256
-    cold = session.get("cold_start")
-    cold_where = f"{where} cold_start"
-    _admission(cold, baseline, cold_where)
-    binding = dict(instance=instance, save_id=save_id)
-    _fields(cold, dict(run=1, **binding), cold_where)
-    _require(
-        isinstance(cold["seed"], str) and re.fullmatch(r"[A-Z0-9]{4} [A-Z0-9]{4}", cold["seed"]),
-        f"{cold_where}: invalid native seed",
-    )
-    proof = _reset_admission(session, state, baseline, cold, {cold["log_sha256"]}, where)
-    _fields(proof, binding, f"{where} admission")
-    return state
+    cold = _cold_start(session, baseline, instance, save_id, f"{where} cold_start")
+    _reset_admission(session, state, cold, {cold["log_sha256"]}, where)
+    return state, identity
 
 
-def _checked_step(env, config, start, old, ready, mask, number, gate_seen_ns):
+def _checked_step(env: IsaacEnv, origin: Frame, mask: int) -> dict[str, object]:
     called_ns = monotonic_ns()
-    _, _, terminated, truncated, info = env.step(mask)
+    _, _, _, _, info = env.step(mask)
     returned_ns = monotonic_ns()
-    _require(terminated is False and truncated is False, "step ended or truncated")
-    info.update(called_ns=called_ns, returned_ns=returned_ns)
-    state, ready = _check_receipt(
-        info, config, start, old, ready, mask, f"step {number}", gate_seen_ns, returned_ns
-    )
-    record = {key: info[key] for key in _RECEIPT_KEYS}
+    _require(info["valid"], "step ended, truncated or left the controlled room")
+    state: Frame = info["state"]
+    # Stop an unsafe trajectory locally before another action. The coordinator
+    # audits gameplay queries and effects on the actual message it receives.
+    _check_scene(origin, state, "step")
+    record: dict[str, object] = {key: info[key] for key in _RECEIPT_KEYS}
     record.update(called_ns=called_ns, returned_ns=returned_ns, state=state)
-    return record, state, ready
+    return record
 
 
-def _check_receipt(info, config, start, old, ready, mask, where, lower, upper):
-    _require(isinstance(info, dict), f"{where}: expected a receipt")
-    _ordered(info, ("called_ns", "selected_ns", "returned_ns"), max(lower, ready), upper, where)
-    _keys(info.get("state"), _FRAME_KEYS, f"{where} frame")
-    state, ready = _step(
+def _check_receipt(
+    raw: object,
+    config: Config,
+    start: dict,
+    old: Frame,
+    ready: int,
+    mask: int,
+    where: str,
+    lower: int,
+    upper: int,
+) -> Frame:
+    info = _keys(raw, _STEP_KEYS, where)
+    _ordered(info, ("called_ns", "returned_ns"), lower, upper, where)
+    state, _ = _step(
         info,
         mask,
         start["instance"],
         start["segment"],
         old,
         ready,
-        info["returned_ns"],
+        (info["called_ns"], info["returned_ns"]),
         config.display.pause_renders,
         where,
     )
-    origin = start["start"]
-    _fields(
-        state,
-        dict(
-            stage=origin["stage"],
-            room=origin["room"],
-            clear=1,
-            red_hearts=origin["red_hearts"],
-            soul_hearts=origin["soul_hearts"],
-            extra_animation=0,
-            frozen_renders=0,
-            queried=DIRECTION_MASK,
-            interim_queried=DIRECTION_MASK,
-        ),
-        f"{where} safety",
-    )
+    _check_scene(start["start"], state, where)
+    return state
+
+
+def _check_scene(origin: Frame, state: Frame, where: str) -> None:
+    # This gate admits only animation-free frames. IV2 therefore requires
+    # full direction queries and the ordinary two-render interval on every step.
+    for key in ("clear", "red_hearts", "soul_hearts", "extra_animation"):
+        _require(state[key] == origin[key], f"{where} safety: inconsistent {key}")
     _require(
         math.hypot(state["x"] - origin["x"], state["y"] - origin["y"]) <= _MAX_DISPLACEMENT,
         f"{where}: moved too far from its starting position",
     )
-    return state, ready
 
 
-def _usage():
-    def counters(kind):
+def _usage() -> dict[str, dict[str, int | float]]:
+    def counters(kind: int) -> dict[str, int | float]:
         usage = resource.getrusage(kind)
         return dict(max_rss_kib=usage.ru_maxrss, user_s=usage.ru_utime, system_s=usage.ru_stime)
 
@@ -298,7 +235,7 @@ def _usage():
     )
 
 
-def _worker(config, index, seed, steps, channel):
+def _worker(config: Config, index: int, seed: int, steps: int, channel: Connection) -> None:
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, _interrupt)
     with channel:
@@ -315,7 +252,7 @@ def _worker(config, index, seed, steps, channel):
                     if channel.poll():
                         return
                     phase = "reset"
-                    start, state = _reset(env, config, seed, opened_ns, opened_ready_ns)
+                    start = _reset(env, seed, opened_ns, opened_ready_ns)
                     start["evidence"] = evidence
                     channel.send(("ready", start))
                     phase = "gate"
@@ -326,15 +263,13 @@ def _worker(config, index, seed, steps, channel):
                     gate_seen_ns = monotonic_ns()
                     channel.send(("started", gate_seen_ns))
                     phase = "step"
-                    ready = start["ready_ns"]
+                    origin = start["start"]
                     script = _SCRIPTS[index]
                     for number in range(1, steps + 1):
                         if channel.poll():
                             return  # Parent cancelled or disconnected.
                         mask = script[(number - 1) % len(script)]
-                        record, state, ready = _checked_step(
-                            env, config, start, state, ready, mask, number, gate_seen_ns
-                        )
+                        record = _checked_step(env, origin, mask)
                         channel.send(("step", record))
                     phase = "close"
                 except Exception as exc:
@@ -354,7 +289,9 @@ def _worker(config, index, seed, steps, channel):
                 raise SystemExit(1) from None
 
 
-def _receive(deadlines, indices):
+def _receive(
+    deadlines: dict[Connection, float], indices: dict[Connection, int]
+) -> tuple[Connection, int, str, Any]:
     while True:
         ready = wait(deadlines, timeout=max(0, min(deadlines.values()) - monotonic()))
         now = monotonic()
@@ -365,13 +302,20 @@ def _receive(deadlines, indices):
                 )
         if ready:
             break
-    channel = ready[0]
+    # wait() returns the original objects, with a broader type than this pool uses.
+    channel = cast(Connection, ready[0])
     index = indices[channel]
     try:
-        kind, value = channel.recv()
+        message = channel.recv()
     except (EOFError, OSError) as exc:
         raise RuntimeError(f"instance {index + 1} exited without a completion record") from exc
+    _require(
+        type(message) is tuple and len(message) == 2 and isinstance(message[0], str),
+        f"instance {index + 1}: malformed worker message",
+    )
+    kind, value = message
     if kind == "failed":
+        _require(type(value) is tuple and len(value) == 3, "malformed worker failure")
         phase, number, error = value
         position = f" step {number}" if phase == "step" else f" {phase}"
         raise RuntimeError(f"instance {index + 1}{position}: {error}")
@@ -405,10 +349,12 @@ def _finish_workers(processes, channels, budget, stop):
     return not stragglers and clean_exits
 
 
-def _check_independence(sessions, evidence):
-    identities = []
+def _check_independence(
+    sessions: Collection[dict],
+    identities: Iterable[tuple[str, str, int, str, str]],
+    evidence: dict[str, object],
+) -> None:
     for session in sessions:
-        identities.append(_isolation(session, "worker"))
         _fields(session, {"evidence": evidence}, "worker")
     _require(
         all(len(set(values)) == len(sessions) for values in zip(*identities, strict=True)),
@@ -422,7 +368,9 @@ def _check_independence(sessions, evidence):
     )
 
 
-def _collect(config, instances, steps, started_ns, evidence):
+def _collect(
+    config: Config, instances: int, steps: int, started_ns: int, evidence: dict[str, object]
+) -> tuple[list[dict], int]:
     times = config.timeouts
     step_budget = 2 * times.step + 3 * times.x11
     close_budget = 5 * times.stop + 2 * times.wineserver + 2 * times.x11
@@ -439,12 +387,13 @@ def _collect(config, instances, steps, started_ns, evidence):
     processes, channels = [], {}
     sessions = [{} for _ in range(instances)]
     rows = [[] for _ in sessions]
+    states: dict[int, Frame] = {}
+    identities = []
     failure = None
     try:
         deadlines = {}
         for index in range(instances):
             seed = _seed(config.runtime.comparison_seed, index)
-            game_seed(seed)
             parent, child = ctx.Pipe()
             channels[parent] = index
             with child:
@@ -453,17 +402,23 @@ def _collect(config, instances, steps, started_ns, evidence):
                 processes.append(process)
             deadlines[parent] = started_ns / _NS + startup_budget
 
+        # Validate worker messages before using them to open the gate or compute
+        # a result. The file verifier applies the same checks to stored records.
         while deadlines:
-            channel, index, kind, start = _receive(deadlines, channels)
+            channel, index, kind, value = _receive(deadlines, channels)
             _require(kind == "ready", "expected a verified reset before starting")
-            _fields(start, {"seed": _seed(config.runtime.comparison_seed, index)}, "reset")
-            _ordered(start, _RESET_TIMES, started_ns, monotonic_ns(), "cold launch and reset")
+            where = f"instance {index + 1} reset"
+            start = _keys(value, _READY_KEYS, where)
+            states[index], identity = _check_start(
+                start, config, index, started_ns, monotonic_ns(), where
+            )
+            identities.append(identity)
             sessions[index] = start
             del deadlines[channel]
             idle_deadline = start["ready_ns"] / _NS + times.idle
             deadlines = {key: min(limit, idle_deadline) for key, limit in deadlines.items()}
 
-        _check_independence(sessions, evidence)
+        _check_independence(sessions, identities, evidence)
         released_ns = monotonic_ns()
         _require(
             released_ns - min(s["ready_ns"] for s in sessions) < times.idle * _NS,
@@ -486,15 +441,30 @@ def _collect(config, instances, steps, started_ns, evidence):
                 session["gate_seen_ns"] = value
             elif kind == "step":
                 _require(
-                    session["gate_seen_ns"] <= value["called_ns"] and len(records) < steps,
+                    "gate_seen_ns" in session and len(records) < steps,
                     "unexpected or early step",
+                )
+                previous = records[-1] if records else session
+                lower = previous["returned_ns"] if records else session["gate_seen_ns"]
+                script = _SCRIPTS[index]
+                states[index] = _check_receipt(
+                    value,
+                    config,
+                    session,
+                    states[index],
+                    previous["ready_ns"],
+                    script[len(records) % len(script)],
+                    f"instance {index + 1} step {len(records) + 1}",
+                    lower,
+                    monotonic_ns(),
                 )
                 records.append(value)
             else:
                 _require(kind == "closed" and len(records) == steps, "incomplete step script")
+                _require(type(value) is tuple and len(value) == 2, "malformed worker completion")
                 session["closed_ns"], session["resources"] = value
-                _ordered(
-                    session, ("closed_ns",), records[-1]["returned_ns"], monotonic_ns(), "close"
+                _check_close(
+                    session, records[-1]["returned_ns"], monotonic_ns(), f"instance {index + 1}"
                 )
                 del deadlines[channel]
                 continue
@@ -521,7 +491,7 @@ def _collect(config, instances, steps, started_ns, evidence):
     return sessions, released_ns
 
 
-def _overlap(sessions):
+def _overlap(sessions: Iterable[dict]) -> dict[str, int]:
     """Find a positive common intersection of actual dispatch-to-response intervals."""
     streams = [iter(session["steps"]) for session in sessions]
     heads = [next(stream) for stream in streams]
@@ -536,8 +506,8 @@ def _overlap(sessions):
             raise ValueError("step dispatch-to-response intervals do not strictly overlap")
 
 
-def _metrics(sessions, started_ns, finished_ns, steps):
-    def summary(values):
+def _metrics(sessions: list[dict], started_ns: int, finished_ns: int, steps: int) -> dict:
+    def summary(values: list[int]) -> dict[str, float]:
         return dict(min_s=min(values) / _NS, mean_s=mean(values) / _NS, max_s=max(values) / _NS)
 
     count = len(sessions) * steps
@@ -571,7 +541,7 @@ def _metrics(sessions, started_ns, finished_ns, steps):
     )
 
 
-def _settings(config):
+def _settings(config: Config) -> dict[str, object]:
     return dict(
         task="throughput",
         version=3,
@@ -589,13 +559,8 @@ def _settings(config):
     )
 
 
-def _check_counts(instances, steps):
-    _require(type(instances) is int and instances in _COUNTS, "instances must be 1, 2, or 4")
-    _require(type(steps) is int and 1 <= steps <= MAX_STEPS, f"steps must be in [1, {MAX_STEPS}]")
-
-
-def _check_usage(usage, where):
-    _keys(usage, {"max_rss_kib", "user_s", "system_s"}, where)
+def _check_usage(raw: object, where: str) -> None:
+    usage = _keys(raw, {"max_rss_kib", "user_s", "system_s"}, where)
     _ordered(usage, ("max_rss_kib",), 0, sys.maxsize, where)
     for key in ("user_s", "system_s"):
         value = usage[key]
@@ -604,30 +569,41 @@ def _check_usage(usage, where):
         )
 
 
-def _check_session(session, config, index, steps, started, released, finished):
+def _check_close(session: dict, lower: int, upper: int, where: str) -> None:
+    _ordered(session, ("closed_ns",), lower, upper, where)
+    usage = _keys(session["resources"], {"process", "waited_children"}, where)
+    for key, counters in usage.items():
+        _check_usage(counters, f"{where} {key}")
+
+
+def _check_session(
+    session: object,
+    config: Config,
+    index: int,
+    steps: int,
+    started: int,
+    released: int,
+    finished: int,
+) -> tuple[str, str, int, str, str]:
     where = f"instance {index + 1}"
-    _keys(session, _SESSION_KEYS, where)
-    _ordered(session, _RESET_TIMES, started, released, where)
+    session = _keys(session, _SESSION_KEYS, where)
+    old, identity = _check_start(session, config, index, started, released, where)
     gate = _ordered(session, ("gate_seen_ns",), released, finished, where)
-    old = _check_reset(session, config, _seed(config.runtime.comparison_seed, index), where)
     rows = session["steps"]
     _require(type(rows) is list and len(rows) == steps, f"{where}: wrong number of steps")
     script = _SCRIPTS[index]
     ready, lower = session["ready_ns"], gate
     for number, row in enumerate(rows, 1):
         label = f"{where} step {number}"
-        _keys(row, _STEP_KEYS, label)
         mask = script[(number - 1) % len(script)]
-        old, ready = _check_receipt(row, config, session, old, ready, mask, label, lower, finished)
+        old = _check_receipt(row, config, session, old, ready, mask, label, lower, finished)
+        ready = row["ready_ns"]
         lower = row["returned_ns"]
-    _ordered(session, ("closed_ns",), lower, finished, where)
-    usage = session["resources"]
-    _keys(usage, {"process", "waited_children"}, where)
-    for key in usage:
-        _check_usage(usage[key], f"{where} {key}")
+    _check_close(session, lower, finished, where)
+    return identity
 
 
-def check_throughput(report: dict, config: Config) -> dict:
+def check_throughput(report: object, config: Config) -> dict:
     """Recompute all receipts, overlap and metrics against the current configuration and inputs.
 
     This reads the configured artifacts for content hashes and does not launch
@@ -637,9 +613,9 @@ def check_throughput(report: dict, config: Config) -> dict:
     return _check_throughput(report, config, _evidence(config))
 
 
-def _check_throughput(report, config, evidence):
+def _check_throughput(report: object, config: Config, evidence: dict[str, object]) -> dict:
     settings = _settings(config)
-    _keys(
+    report = _keys(
         report,
         {
             *settings,
@@ -658,7 +634,8 @@ def _check_throughput(report, config, evidence):
         "report",
     )
     instances, steps = report["instances"], report["steps_per_instance"]
-    _check_counts(instances, steps)
+    _require(type(instances) is int and instances in _COUNTS, "instances must be 1, 2, or 4")
+    _require(type(steps) is int and 1 <= steps <= MAX_STEPS, f"steps must be in [1, {MAX_STEPS}]")
     _fields(report, settings, "report")
     _fields(report, {"script_cycle": [list(script) for script in _SCRIPTS[:instances]]}, "report")
     started = _ordered(report, ("started_ns",), 1, sys.maxsize, "report")
@@ -666,14 +643,16 @@ def _check_throughput(report, config, evidence):
     finished = _ordered(report, ("finished_ns",), released + 1, sys.maxsize, "report")
     sessions = report["sessions"]
     _require(type(sessions) is list and len(sessions) == instances, "wrong number of sessions")
-    for index, session in enumerate(sessions):
+    identities = [
         _check_session(session, config, index, steps, started, released, finished)
+        for index, session in enumerate(sessions)
+    ]
     _require(
         released - min(session["ready_ns"] for session in sessions) < config.timeouts.idle * _NS,
         "first ready game reached its idle limit before the start gate",
     )
     _fields(report, {"evidence": evidence}, "report")
-    _check_independence(sessions, evidence)
+    _check_independence(sessions, identities, evidence)
     _check_usage(report["coordinator_resources"], "coordinator resources")
     overlap = _overlap(sessions) if instances > 1 else None
     metrics = _metrics(sessions, started, finished, steps)
@@ -681,43 +660,30 @@ def _check_throughput(report, config, evidence):
     return metrics
 
 
-def _decode(data):
-    try:
-        return json.loads(
-            data,
-            object_pairs_hook=_unique_object,
-            parse_float=_finite_number,
-            parse_constant=_finite_number,
-        )
-    except RecursionError as exc:
-        raise ValueError("excessive JSON nesting") from exc
-
-
 def verify_report(path: Path | str, *, config: Config | Path | str | None = None) -> dict:
     """Validate a bounded local throughput JSON and its action comparison offline; return metrics."""
     cfg = load_config(config)
-    report = _decode(_read_report(Path(path).expanduser(), "throughput"))
-    comparison_bytes = _read_report(cfg.paths.action_report, "comparison")
-    comparison = _decode(comparison_bytes)
-    _fields(comparison, {"passed": True}, "comparison")
-    actions = check_comparison(comparison, cfg)
-    _fields(comparison, {"actions": actions}, "comparison")
-    _require(
-        tuple(action["mask"] for action in actions) == CANDIDATES,
-        "comparison did not admit all 721 actions",
-    )
-    return _check_throughput(report, cfg, _evidence(cfg, comparison_bytes))
+    report = _decode_report(_read_report(Path(path).expanduser(), "throughput", cfg))
+    return verify_published(report, cfg)
+
+
+def verify_published(report: object, config: Config) -> dict:
+    """Check a published throughput report against the same inputs as its action comparison."""
+    return _check_throughput(report, config, verified_evidence(config))
 
 
 def run_throughput(config: Config, *, instances: int, steps: int, output: Path | str) -> Path:
-    """Run one bounded diagnostic and atomically publish only verified evidence."""
+    """Run a bounded diagnostic and atomically publish only verified evidence.
+
+    The caller supplies 1, 2, or 4 instances and 1 to MAX_STEPS calls per instance.
+    """
     _require(sys.platform == "linux", "the local throughput diagnostic requires Linux")
-    _check_counts(instances, steps)
     output = _output_path(output, config)
     evidence = _evidence(config)
     started_ns = monotonic_ns()
     sessions, released_ns = _collect(config, instances, steps, started_ns, evidence)
     finished_ns = monotonic_ns()
+    _require(0 < started_ns < released_ns < finished_ns, "invalid coordinator clock")
     overlap = _overlap(sessions) if instances > 1 else None
     report = dict(
         **_settings(config),
@@ -733,12 +699,13 @@ def run_throughput(config: Config, *, instances: int, steps: int, output: Path |
         coordinator_resources=_usage()["process"],
         sessions=sessions,
     )
-    check_throughput(report, config)
+    # Workers have exited; reread the mutable artifacts before publishing.
+    _require(evidence == _evidence(config), "report: inconsistent evidence")
     _publish(_output_path(output, config), report)
     return output
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--instances", type=int, choices=_COUNTS, required=True)
     parser.add_argument(
@@ -751,6 +718,8 @@ def main(argv=None):
         "--config", type=Path, help="TOML overrides instead of isaacvision.local.toml"
     )
     args = parser.parse_args(argv)
+    if not 1 <= args.steps <= MAX_STEPS:
+        parser.error(f"--steps must be in [1, {MAX_STEPS}]")
     previous = signal.signal(signal.SIGTERM, _interrupt_coordinator)
     try:
         output = run_throughput(

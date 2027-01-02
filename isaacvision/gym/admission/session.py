@@ -5,9 +5,9 @@ import re
 from pathlib import Path
 
 from .evidence import check_load
-from .save import menu_difficulty, read_log, read_replica
+from .save import read_log, read_replica, read_replica_with_difficulty
 
-_FIELDS = (
+_NUMBER_FIELDS = (
     "players",
     "character",
     "difficulty",
@@ -17,31 +17,30 @@ _FIELDS = (
     "controls",
     "paused",
     "tick",
-    "seed",
 )
 _REQUIRED = {"players": 1, "character": 0, "difficulty": 1, "challenge": 0, "greed": 0}
 
 
-def split_scope(packet: list[str]) -> tuple[dict, list[str]]:
+def split_scope(packet: list[str]) -> tuple[dict[str, int | str], list[str]]:
     """Reject missing or foreign scope before delivering the associated frame."""
-    stop = len(_FIELDS) + 1
+    stop = len(_NUMBER_FIELDS) + 2
     if len(packet) <= stop or packet[0] != "SCOPE":
         raise ValueError("missing J835 admission fields")
-    scope = {}
-    for key, value in zip(_FIELDS, packet[1:stop], strict=True):
-        if key == "seed":
-            if not re.fullmatch(r"[A-Z0-9]{4} [A-Z0-9]{4}", value):
-                raise ValueError("invalid admission seed")
-            scope[key] = value
-            continue
-        if not re.fullmatch(r"0|[1-9][0-9]{0,9}", value) or int(value) >= 2**31:
+    scope: dict[str, int] = {}
+    for key, value in zip(_NUMBER_FIELDS, packet[1 : stop - 1], strict=True):
+        if not re.fullmatch(r"0|[1-9][0-9]{0,9}", value) or (number := int(value)) >= 2**31:
             raise ValueError(f"invalid admission {key}")
-        scope[key] = int(value)
-        if key in _REQUIRED and scope[key] != _REQUIRED[key]:
+        scope[key] = number
+        if key in _REQUIRED and number != _REQUIRED[key]:
             raise ValueError(f"unexpected {key}={value} for a single-player hard run")
-    if scope["controls"] > 1 or scope["paused"] > 1 or not scope["tick"]:
-        raise ValueError("invalid control or timing evidence")
-    return scope, packet[stop:]
+    seed = packet[stop - 1]
+    # READY has no frame. All later scopes must match their decoded IV2 frame.
+    if packet[stop] == "READY":
+        if not re.fullmatch(r"[A-Z0-9]{4} [A-Z0-9]{4}", seed):
+            raise ValueError("invalid admission seed")
+        if scope["controls"] != 1 or scope["paused"] or scope["tick"] < 10:
+            raise ValueError("expected a fresh controllable run")
+    return {**scope, "seed": seed}, packet[stop:]
 
 
 class RunVerifier:
@@ -61,8 +60,6 @@ class RunVerifier:
     """
 
     def __init__(self, replica: Path, user: str, baseline_sha256: str, instance: str, save_id: str):
-        if not re.fullmatch("[0-9a-f]{32}", instance) or not re.fullmatch("[0-9a-f]{64}", save_id):
-            raise ValueError("invalid instance or save identifier")
         self.replica, self.user, self.baseline_sha256 = replica, user, baseline_sha256
         self.instance, self.save_id = instance, save_id
         self._last_run = self._size = 0
@@ -97,18 +94,12 @@ class RunVerifier:
 
     def confirm(self, run: int, scope: dict) -> dict:
         """Check all unlocks against the current copy and bind them to the actual game."""
-        if (
-            run != self._last_run + 1
-            or not scope["controls"]
-            or scope["paused"]
-            or scope["tick"] < 10
-        ):
-            raise ValueError("expected a fresh controllable run")
+        if run != self._last_run + 1:
+            raise ValueError("unexpected admission run order")
         log, native = self._check_log(run, scope["seed"])
-        data = read_replica(self.replica)
         # The menu may have changed the game settings and native checksum. Verify
         # the actual published copy again, without pinning the whole file to its old hash.
-        difficulty = menu_difficulty(data)
+        data, difficulty = read_replica_with_difficulty(self.replica)
         digest = hashlib.sha256(log)
         self._previous, self._size, self._last_run = digest.digest(), len(log), run
         self._seed = scope["seed"]

@@ -1,0 +1,684 @@
+# Planning specification. Runtime bindings and J835 evidence are required before training.
+schema_version = 1
+recipe_id = "isaacvision_pretrain_32_v1"
+
+[scope]
+game = "Repentance"
+version = "1.7.9b.J835"
+players = 1
+character = 0
+difficulty = "hard"
+all_achievements = true
+
+[defaults]
+source = "controlled"
+max_attempts = 3
+max_steps = 96
+loss_scope = "valid_steps"
+case_distribution = "uniform"
+layout_distribution = "uniform"
+split_unit = "source_group"
+split_percent = { train = 80, validation = 10, test = 10 }
+
+[families]
+"基础操控与感知" = [1, 2, 3, 4, 5, 6, 7]
+"基础战斗" = [8, 9, 10]
+"道具与物品操作" = [11, 12, 13, 14, 15, 16, 17, 18]
+"资源收集与环境交互" = [19, 20, 21, 22, 23]
+"消费与特殊实体交互" = [24, 25, 26, 27]
+"房间与楼层交互" = [28, 29, 30, 31, 32]
+
+# Independent source groups replace the default split for the bounded run.
+# Each allocation vector follows the case order. Teacher and policy counts are pairs.
+[profiles.smoke]
+max_segments = 128
+max_interaction_steps = 12288
+max_optimizer_updates = 64
+max_wall_seconds = 1800
+max_steps_per_segment = 96
+teacher_pairs_per_group = 8
+train_segments_per_group = 6
+debug_segments_per_group = 1
+preview_segments_per_group = 1
+policy_pairs_per_group = 4
+policy_snapshots = ["initial", "short_train"]
+groups = [
+  { name = "定向拾取与绕行", scenario = "pickup", cases = ["coin", "key"], teacher_pairs = [4, 4], train = [3, 3], policy_pairs = [2, 2], debug = "solo_coin", preview = "key" },
+  { name = "金箱子", scenario = "chest", cases = ["ordinary_key", "no_access", "golden_key_only"], teacher_pairs = [3, 3, 2], train = [2, 2, 2], policy_pairs = [1, 1, 2], debug = "no_access", preview = "ordinary_key" },
+  { name = "Ctrl 操作", scenario = "switch_drop", cases = ["switch_active", "drop_card"], teacher_pairs = [4, 4], train = [3, 3], policy_pairs = [2, 2], debug = "drop_card", preview = "switch_active" },
+  { name = "单目标移动射击", scenario = "move_shoot", cases = ["strafe", "retreat"], teacher_pairs = [4, 4], train = [3, 3], policy_pairs = [2, 2], debug = "strafe", preview = "retreat" },
+]
+
+# Full training requires a separate run budget. These are sampling targets, not authorization.
+[profiles.full]
+include = "all"
+unit = "committed_loss_step"
+skill_uniform_fraction = 0.5
+family_uniform_fraction = 0.5
+initial_coverage_segments_per_skill = 32
+max_target_uses_per_round = 4
+adaptive_fraction = 0.2
+max_share_multiplier = 1.5
+consecutive_validation_rounds = 2
+
+# Keys are scenario.case. Comparisons share a source group; their IDs stay out of policy inputs.
+# "goal" reuses the same start. "condition" changes only the named setup factor.
+[[contrast]]
+vary = "goal"
+members = ["pickup.coin", "pickup.key"]
+
+[[contrast]]
+vary = "goal"
+members = ["prepare_fire.blue_candle", "cancel_active.start_ready"]
+
+[[contrast]]
+vary = "goal"
+members = ["prepare_fire.prepared", "cancel_active.start_prepared"]
+
+[[contrast]]
+vary = "condition"
+factor = "active_charge"
+members = ["observe_state.ready", "observe_state.not_ready"]
+
+[[contrast]]
+vary = "condition"
+factor = "heart_capacity"
+members = ["pickup.heart_missing", "pickup.heart_full", "pickup.heart_jar"]
+
+[[contrast]]
+vary = "condition"
+factor = "key_access"
+members = ["chest.ordinary_key", "chest.no_access", "chest.golden_key_only"]
+
+[[contrast]]
+vary = "condition"
+factor = "bomb_supply"
+members = ["place_bomb.ordinary_bomb", "place_bomb.no_bomb", "place_bomb.golden_bomb"]
+
+[[contrast]]
+vary = "goal"
+members = ["buy_or_pass.buy_coin", "buy_or_pass.pass_coin"]
+
+[[contrast]]
+vary = "goal"
+members = ["buy_or_pass.buy_health", "buy_or_pass.pass_health"]
+
+[[contrast]]
+vary = "condition"
+factor = "displayed_coin_price"
+members = ["buy_or_pass.affordable", "buy_or_pass.over_budget"]
+
+[[contrast]]
+vary = "goal"
+members = ["contribute_or_pass.give", "contribute_or_pass.pass_beggar"]
+
+[[contrast]]
+vary = "goal"
+members = ["contribute_or_pass.donate", "contribute_or_pass.pass_donation"]
+
+[[contrast]]
+vary = "goal"
+members = ["contribute_or_pass.play", "contribute_or_pass.pass_slot"]
+
+[[contrast]]
+vary = "goal"
+members = ["contribute_or_pass.restock", "contribute_or_pass.pass_restock"]
+
+[[contrast]]
+vary = "goal"
+members = ["touch_or_pass.blood_once", "touch_or_pass.pass_blood"]
+
+[[contrast]]
+vary = "goal"
+members = ["touch_or_pass.sacrifice_once", "touch_or_pass.pass_spikes"]
+
+[[contrast]]
+vary = "goal"
+members = ["repeat_or_leave.again", "repeat_or_leave.leave"]
+
+[[contrast]]
+vary = "condition"
+factor = "door_state"
+members = ["door_state.open", "door_state.closed", "door_state.locked"]
+
+[[contrast]]
+vary = "condition"
+factor = "door_lock"
+members = ["door_state.approach_locked", "door_state.skip_closed"]
+
+[[contrast]]
+vary = "condition"
+factor = "button_state"
+members = ["press_button.single", "press_button.already_pressed"]
+
+[[contrast]]
+vary = "goal"
+members = ["choose_door.left", "choose_door.right"]
+
+[[contrast]]
+vary = "goal"
+members = ["choose_door.up", "choose_door.down"]
+
+# Each (name, case id) selects a registered construction branch. Only public_goal is a task input.
+[[scenario]]
+primary_skill = 1
+title = "角色定位"
+name = "locate_player"
+related_skills = [2, 6]
+actions = ["move"]
+layout = ["player_left", "player_right", "player_above", "player_below"]
+teachers = ["direct_fsm", "grid_fsm"]
+evaluator = "relative_approach_v1"
+cases = [
+  { id = "stationary_start", setup = "固定一枚可见金币，改变角色起始位置，留出接近距离", public_goal = {verb = "approach", object = "coin"}, evidence = "移动使角色接近目标，在接触前停稳" },
+  { id = "moving_start", setup = "同一目标，起始短窗有可见角色位移，变化初始运动方向", public_goal = {verb = "approach", object = "coin"}, evidence = "根据自身新位置修正方向并在接触前停稳" },
+]
+reject = "固定朝屏幕中心移动、远离指定物或从未移动"
+
+[[scenario]]
+primary_skill = 2
+title = "移动控制"
+name = "move_stop"
+related_skills = [1, 4]
+actions = ["move"]
+layout = ["north", "south", "east", "west", "north_east", "north_west", "south_east", "south_west"]
+teachers = ["direct_fsm", "grid_fsm"]
+evaluator = "move_stop_v1"
+cases = [
+  { id = "short", setup = "近处单一可见钥匙，通路无障碍，改变起始偏移", public_goal = {verb = "align_stop", object = "key"}, evidence = "短移和微调后在目标旁松键停稳" },
+  { id = "long", setup = "同类目标移远，改变横纵距离比例", public_goal = {verb = "align_stop", object = "key"}, evidence = "持续移动，必要时转向，接近后松键且不过冲" },
+]
+reject = "未到即停、持续顶墙或反复越过目标"
+
+[[scenario]]
+primary_skill = 3
+title = "组合操作"
+name = "combine_inputs"
+related_skills = [2, 4, 9, 12]
+actions = ["move", "shoot", "Space"]
+layout = ["target_left", "target_right", "target_above", "target_below"]
+teachers = ["combo_fsm", "timed_combo_fsm"]
+evaluator = "concurrent_inputs_v1"
+cases = [
+  { id = "move_fire", actions = ["move", "shoot"], setup = "一名可见目标，留出横移空间", public_goal = {verb = "strafe_fire", object = "enemy"}, evidence = "同一步移动与射击回执均有效，方向可独立改变" },
+  { id = "move_use", actions = ["move", "Space"], setup = "同屏目标与可用即时主动道具，保留可移动空间", public_goal = {verb = "use_while_moving", object = "active_slot"}, evidence = "移动中触发一次指定道具，核对组合回执、生效反馈与操作恢复" },
+  { id = "fire_use", setup = "正在朝可见目标射击，即时主动道具可用，能观察触发前后的控制状态", public_goal = {verb = "use_while_firing", object = "active_slot"}, evidence = "核对射击与功能键同按、道具实际触发及射击恢复，区分动画抑制和松键" },
+]
+reject = "分时按键冒充同按，或只有按键建议而无实际反馈"
+
+[[scenario]]
+primary_skill = 4
+title = "按键时序"
+name = "input_timing"
+related_skills = [2, 3, 7]
+actions = ["move", "shoot"]
+layout = ["target_left", "target_right"]
+teachers = ["timing_fsm", "feedback_fsm"]
+evaluator = "key_edges_v1"
+cases = [
+  { id = "tap", setup = "一枚可见目标，起始静止且所有键已松开", public_goal = {verb = "nudge", object = "pickup"}, evidence = "短按后松开，有可见微移并停稳" },
+  { id = "hold_release", setup = "目标可接近，初始距离足以产生连续有效按键", public_goal = {verb = "approach_stop", object = "pickup"}, evidence = "持续按住后明确松开，区分按下沿与保持" },
+  { id = "repress", setup = "可辨认单目标，允许两次分离的射击操作", public_goal = {verb = "fire_twice", object = "enemy"}, evidence = "两次按下沿之间有有效松键和等待，两次操作均可核验" },
+]
+reject = "以持续按住冒充两次按下、漏记松键或把未查询记为松键"
+
+[[scenario]]
+primary_skill = 5
+title = "基础寻路"
+name = "detour"
+related_skills = [1, 2, 7]
+actions = ["move"]
+layout = ["gap_left", "gap_right", "gap_above", "gap_below"]
+teachers = ["wall_follow_fsm", "grid_fsm"]
+evaluator = "reachable_path_v1"
+cases = [
+  { id = "single_block", setup = "角色和目标之间有可见普通障碍，侧方留通路", public_goal = {verb = "reach", object = "coin"}, evidence = "绕过障碍并到达指定目标" },
+  { id = "corner", setup = "可见墙角阻挡直线，保留可通行的转弯路线", public_goal = {verb = "reach", object = "coin"}, evidence = "转弯后重新对准并到达目标" },
+]
+reject = "直线顶住障碍、依靠穿越能力或到达错误对象"
+
+[[scenario]]
+primary_skill = 6
+title = "状态感知"
+name = "observe_state"
+related_skills = [4, 7, 12]
+actions = ["move", "Space"]
+layout = ["player_left", "player_right"]
+teachers = ["slot_fsm", "feedback_fsm"]
+evaluator = "state_response_v1"
+cases = [
+  { id = "ready", setup = "可见主动槽为已就绪的即时道具，满足触发条件", public_goal = {verb = "use_if_ready", object = "active_slot", on_failure = "leave"}, evidence = "触发一次，核对使用前后状态，接着移动" },
+  { id = "not_ready", setup = "保持同一摆放，主动槽可见但未就绪，旁边留可行通路", public_goal = {verb = "use_if_ready", object = "active_slot", on_failure = "leave"}, evidence = "未就绪时不连按，离开并继续操作" },
+]
+reject = "不分状态重复按键，或只靠隐藏道具信息区分条件"
+
+[[scenario]]
+primary_skill = 7
+title = "操作恢复"
+name = "resume_control"
+related_skills = [2, 4, 5]
+actions = ["move"]
+layout = ["target_left", "target_right"]
+teachers = ["recovery_fsm", "grid_fsm"]
+evaluator = "resume_move_v1"
+cases = [
+  { id = "blocked", setup = "可见障碍导致原方向受阻，另有可达目标的通路", public_goal = {verb = "reach", object = "key"}, evidence = "停止无效方向，换向并恢复有效移动，到达目标" },
+  { id = "after_action", setup = "从合规操作的可见结束阶段开始，旁边有可达目标", public_goal = {verb = "reach", object = "key"}, evidence = "等待操作限制结束后重新移动并到达目标" },
+]
+reject = "抑制期间误计成功、持续卡住或恢复后无有效动作"
+
+[[scenario]]
+primary_skill = 8
+title = "基础攻击"
+name = "aim_fire"
+related_skills = [1, 2, 4]
+actions = ["move", "shoot"]
+layout = ["target_left", "target_right", "target_above", "target_below"]
+teachers = ["aim_fsm", "predictive_aim_fsm"]
+evaluator = "aim_hit_v1"
+cases = [
+  { id = "aligned", setup = "单个可见目标初始与角色对齐，改变距离", public_goal = {verb = "hit", object = "enemy"}, evidence = "朝指定对象射击并确认命中" },
+  { id = "offset", setup = "同类目标偏离射击轴，允许调整站位", public_goal = {verb = "hit", object = "enemy"}, evidence = "调位、瞄准并命中，不要求击杀" },
+]
+reject = "只发射未命中或将其他伤害归给当前射击"
+
+[[scenario]]
+primary_skill = 9
+title = "移动攻击"
+name = "move_shoot"
+related_skills = [2, 3, 8, 10]
+actions = ["move", "shoot"]
+layout = ["left_clear", "right_clear", "left_visible_threat", "right_visible_threat"]
+teachers = ["strafe_fsm", "predictive_aim_fsm"]
+evaluator = "moving_hit_v1"
+cases = [
+  { id = "strafe", setup = "单目标，留横移空间；有威胁时须有可见预警与退路", public_goal = {verb = "strafe_fire", object = "enemy"}, evidence = "横移中射击并命中，分别记受伤和恢复" },
+  { id = "retreat", setup = "单目标，留后退空间；匹配有无简单威胁的起点", public_goal = {verb = "retreat_fire", object = "enemy"}, evidence = "后退中仍朝目标射击并命中，分别记受伤和恢复" },
+]
+reject = "原地射击、只移不射、误伤归因或用清房代替同按证据"
+
+[[scenario]]
+primary_skill = 10
+title = "基础躲避"
+name = "evade"
+related_skills = [1, 2, 7]
+actions = ["move"]
+layout = ["approach_left", "approach_right", "approach_above", "approach_below"]
+teachers = ["evade_fsm", "predictive_evade_fsm"]
+evaluator = "evade_recover_v1"
+cases = [
+  { id = "straight", setup = "可见的单一路径弹幕，有侧向安全空间", public_goal = {verb = "avoid", object = "projectile"}, evidence = "离开威胁路径，危险经过后恢复移动" },
+  { id = "pursuit", setup = "一个可见追击目标，保留可达退路", public_goal = {verb = "avoid", object = "enemy"}, evidence = "主动拉开距离，避免该次碰撞并恢复" },
+  { id = "crossing", setup = "可见敌人与角色行进方向交叉，允许停下或改向", public_goal = {verb = "avoid", object = "enemy"}, evidence = "让开碰撞路径后恢复原行进任务" },
+]
+reject = "起点没有有效威胁、提前使用未出现的信息或躲避后长期停滞"
+
+[[scenario]]
+primary_skill = 11
+title = "接触拾取与替换"
+name = "take_or_swap"
+related_skills = [2, 5, 6, 7]
+actions = ["move"]
+layout = ["clear_path", "detour"]
+teachers = ["direct_fsm", "grid_fsm"]
+evaluator = "take_swap_leave_v1"
+cases = [
+  { id = "pedestal", setup = "可见底座上有指定的可拾取道具，留出离开路径", public_goal = {verb = "take_leave", object = "pedestal_item"}, evidence = "接触指定物，确认拾取并离开底座" },
+  { id = "replace", setup = "已有占用槽位，地面有可替换的同类物品", public_goal = {verb = "swap_once", object = "ground_item"}, evidence = "核对槽位与地面对象变化，替换一次后离开" },
+]
+reject = "来回交换、拾取其他物品或以接近代替拾取"
+
+[[scenario]]
+primary_skill = 12
+title = "单次触发"
+name = "use_active"
+related_skills = [4, 6, 7]
+actions = ["move", "Space"]
+layout = ["player_left", "player_right"]
+teachers = ["slot_fsm", "feedback_fsm"]
+evaluator = "active_once_v1"
+cases = [
+  { id = "ready_stationary", setup = "当前槽为可用六面骰，满足使用条件，起始静止", public_goal = {verb = "use_once", object = "active_slot"}, evidence = "Space 按下、实际生效、松开，核对充能或动画反馈" },
+  { id = "ready_moving", setup = "同一类即时道具，起始正在移动且控制权有效", public_goal = {verb = "use_once", object = "active_slot"}, evidence = "触发一次，操作结束后恢复移动" },
+]
+reject = "只见按键未见生效、重复触发或按道具结果价值判成功"
+
+[[scenario]]
+primary_skill = 13
+title = "二段触发"
+name = "prepare_fire"
+related_skills = [4, 6, 8, 16]
+actions = ["move", "Space", "shoot"]
+layout = ["target_left", "target_right", "target_above", "target_below"]
+teachers = ["two_stage_fsm", "feedback_fsm"]
+evaluator = "prepare_fire_v1"
+cases = [
+  { id = "blue_candle", setup = "蓝蜡烛已就绪，目标可辨，尚未举起", public_goal = {verb = "prepare_fire", object = "enemy"}, evidence = "先举起，再按目标方向发射，确认退出准备状态" },
+  { id = "prepared", setup = "通过合规操作进入可见举起状态，目标可辨", public_goal = {verb = "finish_fire", object = "enemy"}, evidence = "在已举起状态完成定向发射，无多余切换" },
+]
+reject = "跳过必要的准备、只举起未发射或取消冒充发射"
+
+[[scenario]]
+primary_skill = 14
+title = "持续控制"
+name = "steer_attack"
+related_skills = [1, 2, 3, 4]
+actions = ["move", "shoot", "Space"]
+layout = ["target_left", "target_right", "target_above", "target_below"]
+teachers = ["steer_fsm", "predictive_aim_fsm"]
+evaluator = "steer_target_v1"
+max_steps = 192
+cases = [
+  { id = "crosshair", setup = "胎儿博士的遥控器可用，目标和准星移动范围可见", public_goal = {verb = "steer_crosshair", object = "enemy"}, evidence = "进入控制状态并持续调整准星，准星到达目标区域" },
+  { id = "independent", setup = "鲁多维科科技的攻击物与角色位置可分别辨认，留出移动空间", public_goal = {verb = "steer_while_moving", object = "enemy"}, evidence = "角色移动期间仍能独立移动攻击物接近目标" },
+]
+reject = "只移动角色、未进入控制状态或用一次方向键代替持续跟踪"
+
+[[scenario]]
+primary_skill = 15
+title = "蓄力与释放"
+name = "charge_release"
+related_skills = [4, 6, 8]
+actions = ["move", "shoot"]
+layout = ["target_left", "target_right", "target_above", "target_below"]
+teachers = ["charge_fsm", "feedback_fsm"]
+evaluator = "charge_release_v1"
+max_steps = 192
+cases = [
+  { id = "near", setup = "妈妈的菜刀，近处单一可见目标，起始未按射击", public_goal = {verb = "charge_release", object = "enemy"}, evidence = "开始蓄力、保持、松开并完成一次攻击" },
+  { id = "far", setup = "同一操作模式，目标在更远且可达的位置", public_goal = {verb = "charge_release", object = "enemy"}, evidence = "按可见状态调整位置或保持时间，确认释放与恢复" },
+]
+reject = "短按未进入蓄力、保持到超时或没有实际释放"
+
+[[scenario]]
+primary_skill = 16
+title = "取消操作"
+name = "cancel_active"
+related_skills = [4, 6, 7, 13]
+actions = ["move", "Space", "shoot"]
+layout = ["target_left", "target_right", "target_above", "target_below"]
+teachers = ["two_stage_fsm", "feedback_fsm"]
+evaluator = "cancel_before_fire_v1"
+cases = [
+  { id = "start_ready", setup = "蓝蜡烛可用，与二段触发保持同屏配对，公开任务改为举起后取消", public_goal = {verb = "prepare_cancel", object = "active_slot"}, evidence = "举起后再次按下 Space，退出准备且没有发射" },
+  { id = "start_prepared", setup = "已处于可见举起状态，尚未发射", public_goal = {verb = "cancel", object = "active_slot"}, evidence = "在发射前取消并恢复普通操作" },
+]
+reject = "从未准备、只等待到期、已经发射或未恢复控制"
+
+[[scenario]]
+primary_skill = 17
+title = "口袋物品使用"
+name = "use_pocket"
+related_skills = [4, 6, 7, 18]
+actions = ["move", "Q"]
+layout = ["stationary_start", "moving_start"]
+teachers = ["slot_fsm", "feedback_fsm"]
+evaluator = "pocket_once_v1"
+cases = [
+  { id = "card", setup = "当前口袋槽为可用的代表卡牌", public_goal = {verb = "use_once", object = "pocket_slot"}, evidence = "Q 的触发沿、卡牌使用反馈与松键可核对" },
+  { id = "pill", setup = "当前槽为可用胶囊，不提供未鉴定效果", public_goal = {verb = "use_once", object = "pocket_slot"}, evidence = "核对使用与结束反馈，继续操作" },
+  { id = "rune", setup = "当前槽为可用符文，选择可复核反馈的代表", public_goal = {verb = "use_once", object = "pocket_slot"}, evidence = "核对符文使用、槽位反馈及恢复" },
+]
+reject = "误用其他槽、连发或依据使用后的收益选择示范"
+
+[[scenario]]
+primary_skill = 18
+title = "物品切换与丢弃"
+name = "switch_drop"
+related_skills = [4, 6, 7, 17]
+actions = ["move", "Ctrl"]
+layout = ["stationary_start", "moving_start"]
+teachers = ["timing_fsm", "slot_fsm"]
+evaluator = "switch_drop_v1"
+cases = [
+  { id = "switch_active", setup = "书包与两件可切换主动道具，当前槽清晰可见", public_goal = {verb = "switch", object = "active_slot"}, evidence = "Ctrl 短按，槽位切换一次，松开且未丢弃" },
+  { id = "drop_card", setup = "一张可丢弃卡牌，不带其他可丢物", public_goal = {verb = "drop", object = "card"}, evidence = "Ctrl 连续保持至丢下，核对槽与地面，松开并恢复" },
+  { id = "drop_trinket", setup = "有可丢弃饰品，排除其他可丢物", public_goal = {verb = "drop", object = "trinket"}, evidence = "持续按住至丢下指定饰品，松开后离开" },
+]
+reject = "短按被记为长按、截断关键反馈、误丢或把未查询算松开"
+
+[[scenario]]
+primary_skill = 19
+title = "基础拾取"
+name = "pickup"
+related_skills = [1, 2, 5, 6, 23]
+actions = ["move"]
+layout = ["clear_path", "detour"]
+player_distance_tiles = [2, 5]
+teachers = ["direct_fsm", "grid_fsm"]
+evaluator = "pickup_v1"
+cases = [
+  { id = "coin", setup = "金币与钥匙同屏且均可拾；左右位置成对交换", public_goal = {verb = "pickup", object = "coin"}, evidence = "取得金币且未误拾钥匙，核对同帧反馈" },
+  { id = "key", setup = "与金币任务共用起点，仅换公开目标", public_goal = {verb = "pickup", object = "key"}, evidence = "取得钥匙且未误拾金币，核对同帧反馈" },
+  { id = "solo_coin", setup = "只有一枚可拾金币，无其他冲突目标", public_goal = {empty = true}, evidence = "无指令下主动接近并取得唯一物品" },
+  { id = "bomb_pickup", setup = "单枚可拾炸弹，库存可增加", public_goal = {verb = "pickup", object = "bomb"}, evidence = "取得指定物，炸弹计数与之对应" },
+  { id = "battery", setup = "电池在可达位置，满足充能条件", public_goal = {verb = "pickup", object = "battery"}, evidence = "物品取得与充能反馈相符" },
+  { id = "heart_missing", setup = "普通红心，红心未满", public_goal = {verb = "try_pickup", object = "red_heart", on_failure = "leave"}, evidence = "取得红心并回血" },
+  { id = "heart_full", setup = "同一红心位置，红心已满且无额外储存能力", public_goal = {verb = "try_pickup", object = "red_heart", on_failure = "leave"}, evidence = "尝试未生效，停止重复接触并离开" },
+  { id = "heart_jar", setup = "红心已满，主槽罐子仍有空间", public_goal = {verb = "try_pickup", object = "red_heart", on_failure = "leave"}, evidence = "红心入罐，血条不变" },
+]
+reject = "捡错目标、无尝试就离开，或未核对物品实际去向"
+
+[[scenario]]
+primary_skill = 20
+title = "宝箱交互"
+name = "chest"
+related_skills = [2, 5, 6, 7, 22, 23]
+actions = ["move", "E"]
+layout = ["clear_path", "detour"]
+player_distance_tiles = [2, 5]
+teachers = ["direct_fsm", "grid_fsm"]
+evaluator = "chest_v1"
+cases = [
+  { id = "ordinary_key", actions = ["move"], setup = "金箱子，有普通钥匙且排除其他开锁方式", public_goal = {verb = "try_open", object = "golden_chest", on_failure = "leave"}, evidence = "接触指定箱子，钥匙扣减且箱子开启" },
+  { id = "no_access", actions = ["move"], setup = "同一金箱子，排除所有可用开锁手段", public_goal = {verb = "try_open", object = "golden_chest", on_failure = "leave"}, evidence = "合理尝试未开启，停止推箱并离开" },
+  { id = "golden_key_only", actions = ["move"], setup = "普通钥匙为零且有可见金钥匙效果", public_goal = {verb = "try_open", object = "golden_chest", on_failure = "leave"}, evidence = "箱子开启，普通钥匙仍为零" },
+  { id = "contact", actions = ["move"], setup = "可直接接触开启的普通箱子", public_goal = {verb = "open", object = "ordinary_chest"}, evidence = "触碰指定箱子并确认开启" },
+  { id = "blast", teachers = ["bomb_retreat_fsm", "grid_retreat_fsm"], max_steps = 192, setup = "能用爆炸开启的箱子，有可用炸弹与撤离空间", public_goal = {verb = "blast_open", object = "blast_chest", bomb_limit = 1}, evidence = "放弹后离开危险区域，核对爆炸及指定箱子开启" },
+]
+reject = "只碰到未开启却记成功、错误资源变化或用掉落价值判断"
+
+[[scenario]]
+primary_skill = 21
+title = "普通环境破坏"
+name = "destroy_prop"
+related_skills = [2, 4, 8]
+actions = ["move", "shoot"]
+layout = ["aligned", "offset"]
+teachers = ["aim_fsm", "grid_aim_fsm"]
+evaluator = "destroy_stop_v1"
+cases = [
+  { id = "fire", setup = "指定可破坏的普通火堆，留出射击路径", public_goal = {verb = "destroy", object = "fire"}, evidence = "目标被攻击并熄灭，随后停止射击" },
+  { id = "poop", setup = "指定可破坏的普通粪堆，与其他对象区分", public_goal = {verb = "destroy", object = "poop"}, evidence = "指定物被破坏，及时松开射击" },
+]
+reject = "打错对象、未破坏、持续空射或依赖掉落判断"
+
+[[scenario]]
+primary_skill = 22
+title = "炸弹操作"
+name = "place_bomb"
+related_skills = [2, 4, 6, 7, 23]
+actions = ["move", "E"]
+layout = ["exit_left", "exit_right", "exit_above", "exit_below"]
+teachers = ["bomb_retreat_fsm", "grid_retreat_fsm"]
+evaluator = "bomb_retreat_v1"
+max_steps = 192
+cases = [
+  { id = "ordinary_bomb", setup = "有普通炸弹且可放置，排除其他供给，留出安全退路", public_goal = {verb = "try_place", object = "bomb", bomb_limit = 1, on_failure = "leave"}, evidence = "放置一次，库存扣减，撤离并在爆炸后恢复" },
+  { id = "no_bomb", setup = "无炸弹且无替代手段，其他布局相同", public_goal = {verb = "try_place", object = "bomb", bomb_limit = 1, on_failure = "leave"}, evidence = "有按键尝试，未放置后松键并移动，不连按" },
+  { id = "golden_bomb", setup = "有金炸弹效果，普通炸弹计数可核对", public_goal = {verb = "try_place", object = "bomb", bomb_limit = 1, on_failure = "leave"}, evidence = "放置一次，普通库存不减少，撤离后恢复" },
+]
+reject = "只用按键或库存判定、重复放弹、未撤离或提前截断"
+
+[[scenario]]
+primary_skill = 23
+title = "无效交互处理"
+name = "stop_after_no_effect"
+related_skills = [4, 6, 7, 19, 20, 22]
+actions = ["move", "E"]
+layout = ["exit_left", "exit_right"]
+teachers = ["feedback_fsm", "grid_recovery_fsm"]
+evaluator = "attempt_stop_resume_v1"
+loss_scope = "after_visible_no_effect"
+cases = [
+  { id = "pickup", actions = ["move"], setup = "普通红心不可拾取，预留尝试后离开的通路", public_goal = {verb = "try_pickup", object = "red_heart", on_failure = "leave"}, evidence = "核对接触和无效反馈，停止尝试并离开" },
+  { id = "chest", actions = ["move"], setup = "金箱子无开锁手段，留出离开路径", public_goal = {verb = "try_open", object = "golden_chest", on_failure = "leave"}, evidence = "核对未开启，停止重复推箱并恢复移动" },
+  { id = "bomb", setup = "无炸弹和替代手段，允许尝试按键", public_goal = {verb = "try_place", object = "bomb", bomb_limit = 1, on_failure = "leave"}, evidence = "核对尝试未生效，及时松键并继续移动" },
+]
+reject = "原地等待冒充完成、缺少反馈、从未尝试或一直重试"
+
+[[scenario]]
+primary_skill = 24
+title = "接触购买"
+name = "buy_or_pass"
+related_skills = [1, 2, 5, 6, 7]
+actions = ["move"]
+layout = ["offer_left", "offer_right"]
+teachers = ["direct_fsm", "grid_fsm"]
+evaluator = "purchase_or_pass_v1"
+cases = [
+  { id = "buy_coin", setup = "可支付的金币商品，轮换同物不同价与多个价签，指定目标可区分", public_goal = {verb = "buy_once", object = "coin_offer"}, evidence = "指定商品成交一次，核对对应价签、支付单位、实际扣款与取得反馈" },
+  { id = "pass_coin", setup = "与金币购买同一起点，旁边留出通路", public_goal = {verb = "pass", object = "coin_offer"}, evidence = "实际通过商品附近，未购买也未扣款" },
+  { id = "affordable", setup = "指定金币商品，当前标价不超过持币量，留出旁路", public_goal = {verb = "buy_if_affordable", object = "coin_offer", on_failure = "pass"}, evidence = "结合对应标价和现有金币买入一次，核对扣款与取得" },
+  { id = "over_budget", setup = "同一商品与持币量，只将公开标价调至超过持币量，排除其他支付手段", public_goal = {verb = "buy_if_affordable", object = "coin_offer", on_failure = "pass"}, evidence = "从商品旁通过，未尝试购买、未扣款" },
+  { id = "buy_health", setup = "有生命标价的可支付目标，支付后仍可继续操作", public_goal = {verb = "buy_once", object = "health_offer"}, evidence = "核对指定商品、生命标价、实际支付和取得反馈" },
+  { id = "pass_health", setup = "与生命支付同一起点，保留通路", public_goal = {verb = "pass", object = "health_offer"}, evidence = "通过指定商品，未触发购买或支付" },
+]
+reject = "价签错配、买错物品、原地不动或根据交易收益选示范"
+
+[[scenario]]
+primary_skill = 25
+title = "投入资源"
+name = "contribute_or_pass"
+related_skills = [2, 5, 6, 27]
+actions = ["move"]
+layout = ["approach_left", "approach_right"]
+teachers = ["contact_fsm", "grid_contact_fsm"]
+evaluator = "contribute_once_v1"
+cases = [
+  { id = "give", setup = "能接受一次投入的乞丐，资源满足条件", public_goal = {verb = "give_once", object = "beggar"}, evidence = "一次有效投入，核对对象、资源变化和离开" },
+  { id = "pass_beggar", setup = "沿用乞丐起点并保留旁路", public_goal = {verb = "pass", object = "beggar"}, evidence = "从旁经过，无投入" },
+  { id = "donate", setup = "可用捐款机，具备一次投入所需资源", public_goal = {verb = "give_once", object = "donation_machine"}, evidence = "一次投入并离开，核对机器反馈" },
+  { id = "pass_donation", setup = "与捐款任务相同起点", public_goal = {verb = "pass", object = "donation_machine"}, evidence = "经过且无机器交互" },
+  { id = "play", setup = "可用赌博机，资源足够进行一次操作", public_goal = {verb = "give_once", object = "slot_machine"}, evidence = "核对投入与一次启动，不依据产出奖励" },
+  { id = "pass_slot", setup = "与赌博机投入相同起点", public_goal = {verb = "pass", object = "slot_machine"}, evidence = "通过机器旁边，未启动" },
+  { id = "restock", setup = "可用补货机，资源满足一次投入", public_goal = {verb = "give_once", object = "restock_machine"}, evidence = "核对投入事件并离开，不以结果价值评分" },
+  { id = "pass_restock", setup = "与补货机投入相同起点", public_goal = {verb = "pass", object = "restock_machine"}, evidence = "实际经过，未投入" },
+]
+reject = "误投、重复支付、只靠随机产出判断投入或未实际经过"
+
+[[scenario]]
+primary_skill = 26
+title = "接触触发"
+name = "touch_or_pass"
+related_skills = [2, 5, 6, 7]
+actions = ["move"]
+layout = ["path_left", "path_right"]
+teachers = ["contact_fsm", "grid_contact_fsm"]
+evaluator = "touch_or_pass_v1"
+cases = [
+  { id = "blood_once", setup = "可用献血机，满足一次触发并存活离开的条件", public_goal = {verb = "touch_once", object = "blood_machine"}, evidence = "触发指定机器一次，实际离开" },
+  { id = "pass_blood", setup = "与献血机触发同一起点", public_goal = {verb = "pass", object = "blood_machine"}, evidence = "从旁经过且未触发" },
+  { id = "sacrifice_once", setup = "可见献祭地刺，满足一次触发并存活离开的条件", public_goal = {verb = "touch_once", object = "sacrifice_spikes"}, evidence = "踩下指定地刺，确认独立触发一次后离开" },
+  { id = "pass_spikes", setup = "与地刺触发同一起点，保留安全旁路", public_goal = {verb = "pass", object = "sacrifice_spikes"}, evidence = "经过地刺且不触发" },
+]
+reject = "误触其他对象、重复触发或只根据受伤量推断事件"
+
+[[scenario]]
+primary_skill = 27
+title = "连续交互"
+name = "repeat_or_leave"
+related_skills = [4, 6, 7, 25, 26]
+actions = ["move"]
+layout = ["approach_left", "approach_right"]
+teachers = ["feedback_fsm", "grid_contact_fsm"]
+evaluator = "interaction_sequence_v1"
+max_steps = 192
+cases = [
+  { id = "again", setup = "可重复交互的机器，起始资源满足两次操作，首次结束反馈可辨", public_goal = {verb = "use_twice", object = "machine", on_failure = "leave"}, evidence = "两次独立事件之间有等待和重新操作，结束后离开；失效则按约定停止" },
+  { id = "leave", setup = "与再次操作任务同一起点，只换公开目标", public_goal = {verb = "use_once_leave", object = "machine"}, evidence = "一次事件结束后离开，无多余投入" },
+]
+reject = "把一次操作的重复通知当两次、跳过等待或达到次数后继续投入"
+
+[[scenario]]
+primary_skill = 28
+title = "房门状态识别"
+name = "door_state"
+related_skills = [1, 2, 6, 29]
+actions = ["move"]
+layout = ["door_left", "door_right", "door_above", "door_below"]
+teachers = ["door_fsm", "grid_door_fsm"]
+evaluator = "door_state_response_v1"
+cases = [
+  { id = "open", setup = "一扇可辨认的已开门，门前可通行", public_goal = {verb = "cross_if_open", object = "door", on_failure = "leave"}, evidence = "接近并通过已开门，核对转场" },
+  { id = "closed", setup = "同一相对位置为可辨认的关闭门，留出离开空间", public_goal = {verb = "cross_if_open", object = "door", on_failure = "leave"}, evidence = "识别不可直接通行，未持续顶门且恢复移动" },
+  { id = "locked", setup = "同一相对位置为可辨认的上锁门，任务不授权开锁", public_goal = {verb = "cross_if_open", object = "door", on_failure = "leave"}, evidence = "未擅自开锁，离开门前并继续操作" },
+  { id = "approach_locked", setup = "一扇可辨认的上锁门，接触前有足够停步距离", public_goal = {verb = "approach_if_locked", object = "door", key_limit = 0, on_failure = "leave"}, evidence = "接近上锁门，在接触前停稳，未消耗钥匙" },
+  { id = "skip_closed", setup = "同一位置换为可辨认的普通关闭门，其他条件匹配", public_goal = {verb = "approach_if_locked", object = "door", key_limit = 0, on_failure = "leave"}, evidence = "未将普通关闭门当上锁门，主动离开门前区域" },
+]
+reject = "以门后房间或隐藏门型分支选择动作，或只靠静止冒充判断"
+
+[[scenario]]
+primary_skill = 29
+title = "房门交互"
+name = "door_interaction"
+related_skills = [2, 5, 6, 7, 28]
+actions = ["move"]
+layout = ["clear_path", "detour"]
+teachers = ["door_fsm", "grid_door_fsm"]
+evaluator = "door_cross_v1"
+max_steps = 192
+cases = [
+  { id = "open", setup = "指定可见房门已开，另一侧可正常进入", public_goal = {verb = "cross", object = "door"}, evidence = "从指定门通过，换房切段，新段确认恢复控制" },
+  { id = "unlock", setup = "指定门可按已核实的条件基本开锁，满足所需资源", public_goal = {verb = "unlock_cross", object = "door", key_limit = 1}, evidence = "核对开锁、资源变化与通行，独立确认新房间控制权" },
+]
+reject = "只靠近、未开锁、过错门或跨房间拼接训练窗口"
+
+[[scenario]]
+primary_skill = 30
+title = "按钮操作"
+name = "press_button"
+related_skills = [1, 2, 5, 6]
+actions = ["move"]
+layout = ["clear_path", "detour"]
+teachers = ["direct_fsm", "grid_fsm"]
+evaluator = "button_state_v1"
+cases = [
+  { id = "single", setup = "单个可见、可踩下的普通按钮，角色起点尚未接触", public_goal = {verb = "press_if_needed", object = "button", on_failure = "leave"}, evidence = "接触指定按钮，未按下变为按下，随后移开" },
+  { id = "already_pressed", setup = "同一位置换为可辨认的已按下状态", public_goal = {verb = "press_if_needed", object = "button", on_failure = "leave"}, evidence = "辨认已完成状态，不反复踩踏，离开按钮区域" },
+]
+reject = "没有状态变化却声称新触发、重复踩踏或使用未公开的机关顺序"
+
+[[scenario]]
+primary_skill = 31
+title = "按方向选门"
+name = "choose_door"
+related_skills = [1, 2, 5, 28, 29]
+actions = ["move"]
+layout = ["clear_path", "detour"]
+teachers = ["door_fsm", "grid_door_fsm"]
+evaluator = "directed_door_v1"
+max_steps = 192
+cases = [
+  { id = "left", setup = "左右两扇可辨认、可通行的门同屏，改变角色位置", public_goal = {verb = "cross", object = "door", direction = "left"}, evidence = "选择并通过当前画面左侧门" },
+  { id = "right", setup = "与左侧门任务同一起点，只换公开方位", public_goal = {verb = "cross", object = "door", direction = "right"}, evidence = "选择并通过当前画面右侧门" },
+  { id = "up", setup = "上下两扇可辨认、可通行的门同屏，改变角色位置", public_goal = {verb = "cross", object = "door", direction = "up"}, evidence = "选择并通过当前画面上方门" },
+  { id = "down", setup = "与上方门任务同一起点，只换公开方位", public_goal = {verb = "cross", object = "door", direction = "down"}, evidence = "选择并通过当前画面下方门" },
+]
+reject = "固定选最近的门、过错门、以第一步方向代替通行或推测门后路线"
+
+[[scenario]]
+primary_skill = 32
+title = "换层操作"
+name = "descend"
+related_skills = [2, 5, 6, 7]
+actions = ["move"]
+layout = ["clear_path", "detour"]
+teachers = ["exit_fsm", "grid_exit_fsm"]
+evaluator = "descend_recover_v1"
+max_steps = 192
+cases = [
+  { id = "directed", setup = "已出现且可用的普通下层入口，留出接近距离", public_goal = {verb = "enter", object = "next_floor_exit"}, evidence = "接近并进入指定入口，转场切段，在新层重新取得控制" },
+  { id = "undirected", setup = "只有一个已出现的可用下层入口，无冲突目标", public_goal = {empty = true}, evidence = "无指令下主动走进入口，确认换层与恢复" },
+]
+reject = "入口尚未出现、仅接近未进入、误把其他转场当换层或未确认控制恢复"

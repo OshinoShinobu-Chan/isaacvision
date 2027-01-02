@@ -1,15 +1,15 @@
 """Bind the private save selection and every new run to J835's native log."""
 
 import re
+import sys
 from io import BytesIO
+from typing import TypeGuard, cast
 
-from ..bridge.protocol import game_seed
-from .save import _MAX_LOG_BYTES
+from ..bridge.protocol import Frame, game_seed
 
 _VERSION = "Binding of Isaac: Repentance v1.7.9b.J835"
 _LOCAL_ONLY = "[warn] SteamCloud is either not available or disabled in Options.ini."
 _PREVIEWS_DONE = "Menu Custom Challenge Init"
-_USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 _SLOTS = (1, 2, 3, 1)
 _LOCAL = "Loading PersistentData {} from local folder!"
 _GAME_STATE = "Loading GameState {} from local folder!"
@@ -58,14 +58,15 @@ _FAILURE = (
     "trying to import ab+ steam save",
 )
 _REJECT = re.compile("|".join(re.escape(marker) for marker in _FAILURE))
+_SHADER_FAILURE = (
+    "Failed to compile vertex shader.",
+    "Failed to compile fragment shader.",
+    "Failed to link shader program.",
+)
 
 
 def _scan(log: bytes, user: str, *, starting: bool) -> tuple[int, int, int, str]:
     """Check the native records in physical line order and return selection/run evidence."""
-    if type(log) is not bytes or len(log) > _MAX_LOG_BYTES:
-        raise ValueError("invalid J835 log type or size")
-    if type(user) is not str or len(user) > 64 or not _USER.fullmatch(user) or user.endswith("."):
-        raise ValueError("invalid J835 Wine user")
     if not starting and not log.endswith(b"\n"):
         raise ValueError("missing or incomplete J835 log")
 
@@ -94,6 +95,10 @@ def _scan(log: bytes, user: str, *, starting: bool) -> tuple[int, int, int, str]
             # The game may still be writing a fault or a start after the load.
             return 0, 0, 0, ""
 
+        # J835 FUN_00966f30 can return zero and still permit a playable
+        # session. An X11 swap of that failed draw is not visual evidence.
+        if line.startswith(_SHADER_FAILURE):
+            raise ValueError(f"native shader initialization failed at line {number}")
         if line.startswith("Binding of Isaac:"):
             if version or line != _VERSION:
                 raise ValueError("missing or ambiguous J835 version")
@@ -167,8 +172,6 @@ def selected_slot(log: bytes, user: str) -> bool:
 
 def check_load(log: bytes, user: str, run: int, seed: str) -> dict:
     """Require a verified local preview, selection and one fresh start per run."""
-    if type(run) is not int or run < 1:
-        raise ValueError("invalid J835 run number")
     selection, runs, last_start, last_seed = _scan(log, user, starting=False)
     if not selection:
         raise ValueError("missing or incomplete J835 slot 1 selection")
@@ -184,3 +187,92 @@ def check_load(log: bytes, user: str, run: int, seed: str) -> dict:
         "native_loads": 2,
         "chunks": 11,
     }
+
+
+_ADMISSION = {
+    "version": _VERSION,
+    "slot": 1,
+    "storage": "local",
+    "file": "persistentgamedata1.dat",
+    "native_loads": 2,
+    "chunks": 11,
+    "players": 1,
+    "character": 0,
+    "difficulty": 1,
+    "challenge": 0,
+    "greed": 0,
+    "controls": 1,
+    "paused": 0,
+    "unlocked": 637,
+}
+ADMISSION_FIELDS = (*_ADMISSION, "baseline_sha256")
+_PROOF_FIELDS = frozenset(ADMISSION_FIELDS).union(
+    "instance save_id run seed tick controller replica_sha256 saved_difficulty "
+    "selection_line new_run_line log_bytes log_sha256".split()
+)
+
+
+def is_digest(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def recorded_proof(
+    raw: object,
+    baseline: str,
+    instance: str,
+    where: str,
+    *,
+    state: Frame | None = None,
+    save_id: str | None = None,
+) -> dict:
+    """Read one RunVerifier proof. Only a cold start has no corresponding IV2 frame."""
+    if type(raw) is not dict:
+        raise ValueError(f"{where}: expected an object")
+    proof = cast(dict[str, object], raw)
+    if proof.keys() != _PROOF_FIELDS:
+        raise ValueError(f"{where}: missing or unexpected proof fields")
+    expected: dict[str, object] = {**_ADMISSION, "baseline_sha256": baseline, "instance": instance}
+    if save_id is not None:
+        expected["save_id"] = save_id
+    elif not is_digest(proof["save_id"]):
+        raise ValueError(f"{where}: invalid save_id")
+    if state is None:
+        expected["run"] = 1
+        seed, tick = proof["seed"], proof["tick"]
+        if type(seed) is not str or not re.fullmatch(r"[A-Z0-9]{4} [A-Z0-9]{4}", seed):
+            raise ValueError(f"{where}: invalid native seed")
+        if type(tick) is not int or not 10 <= tick < 2**31:
+            raise ValueError(f"{where}: invalid tick")
+    else:
+        expected.update(run=state["run"], seed=state["seed"], tick=state["tick"])
+    for key, value in expected.items():
+        if type(proof[key]) is not type(value) or proof[key] != value:
+            raise ValueError(f"{where}: inconsistent {key}")
+    for key, maximum in (("controller", 2**31 - 1), ("saved_difficulty", 1)):
+        number = proof[key]
+        if type(number) is not int or not 0 <= number <= maximum:
+            raise ValueError(f"{where}: invalid {key}")
+    lower = 0
+    for key in ("selection_line", "new_run_line", "log_bytes"):
+        number = proof[key]
+        if type(number) is not int or not lower < number <= sys.maxsize:
+            raise ValueError(f"{where}: invalid {key}")
+        lower = number
+    for key in ("log_sha256", "replica_sha256"):
+        if not is_digest(proof[key]):
+            raise ValueError(f"{where}: invalid {key}")
+    return proof
+
+
+def check_log_advance(previous: dict, current: dict, seen_logs: set[str], where: str) -> None:
+    """Keep one controller and save selection, with a new native log at every reset."""
+    for key in ("controller", "selection_line"):
+        if previous[key] != current[key]:
+            raise ValueError(f"{where}: inconsistent {key}")
+    if (
+        current["new_run_line"] <= previous["new_run_line"]
+        or current["log_bytes"] <= previous["log_bytes"]
+        or current["log_sha256"] in seen_logs
+    ):
+        raise ValueError(f"{where}: native log did not advance")
+    seen_logs.add(current["log_sha256"])

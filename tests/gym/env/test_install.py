@@ -77,6 +77,17 @@ def _assert_no_output(target):
     assert not list(target.parent.glob(".isaacvision-game-*"))
 
 
+def test_staging_never_copies_a_private_socket_module(package, tmp_path, monkeypatch):
+    steam_root = tmp_path / "steam-client"
+    monkeypatch.setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", str(steam_root))
+    path = steam_root / "userdata" / "socket.dll"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"private module")
+    with pytest.raises(ValueError, match="personal cloud"):
+        install.stage_game(package.target, replace(package.paths, luasocket=path))
+    _assert_no_output(package.target)
+
+
 @pytest.mark.parametrize("force_copy", [False, True], ids=["normal", "no-reflink"])
 def test_stage_complete_independent_package(package, monkeypatch, force_copy):
     paths, target = package.paths, package.target
@@ -176,6 +187,19 @@ def test_missing_external_socket_is_rejected(package):
     with pytest.raises(FileNotFoundError):
         install.stage_game(package.target, package.paths)
     _assert_no_output(package.target)
+
+
+def test_scene_module_is_installed_only_in_a_prepared_session(package):
+    scene = package.bootstrap.with_name("iv_scene.lua")
+    with pytest.raises(FileNotFoundError):
+        install.stage_game(package.target, package.paths, scenario=True)
+    _assert_no_output(package.target)
+    scene.write_text("return {test=true}")
+    install.stage_game(package.target, package.paths, scenario=True)
+    dest = package.target / "resources/scripts/iv_scene.lua"
+    assert dest.read_bytes() == scene.read_bytes()
+    assert not dest.samefile(scene)
+    assert not (package.paths.game_dir / "resources/scripts/iv_scene.lua").exists()
 
 
 @pytest.mark.parametrize("fault", ["symlink", "hardlink", "fifo", "empty", "oversize"])
@@ -389,9 +413,11 @@ def test_launch_stages_mod_only_in_hidden_instance_and_keeps_original_untouched(
 def test_launch_build_failure_removes_only_the_new_instance(package, monkeypatch):
     config = replace(load_config(DEFAULT_CONFIG), paths=package.paths).with_minimap(True)
     before = set(config.paths.temp_dir.iterdir())
-    monkeypatch.setattr(launch, "_wine_commands", lambda cfg: ("wine", ["wineserver"]))
+    monkeypatch.setattr(launch, "wine_commands", lambda cfg: ("wine", ["wineserver"]))
     monkeypatch.setattr(launch, "require_support", lambda: None)
-    monkeypatch.setattr(launch, "_pinned_save", lambda cfg: nullcontext((b"synthetic", 1)))
+    monkeypatch.setattr(
+        launch, "_pinned_save", lambda cfg: nullcontext((b"synthetic", 1, "a" * 64))
+    )
     monkeypatch.setattr(launch, "guarded_wine", lambda *a, **kw: pytest.fail("started Wine"))
 
     def fail_build(destination):

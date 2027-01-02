@@ -17,7 +17,7 @@ from time import monotonic
 from ._children import reap_exited_helpers, supervise_helpers
 
 _ROOT = Path(__file__).resolve().parents[1]
-_INPUT_DIRS = ("isaacvision", "tests", "tools", "docs", ".github")
+_INPUT_DIRS = ("isaacvision", "tests", "tools", "docs", "recipes", ".github")
 _INPUT_FILES = (
     ".gitignore",
     ".pre-commit-config.yaml",
@@ -202,6 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     stages = [
         ("Ruff lint", [python, "-m", "ruff", "check"]),
         ("Ruff format", [python, "-m", "ruff", "format", "--check"]),
+        ("Static types", [python, "-m", "ty", "check"]),
         ("Wine wrapper syntax", ["sh", "-n", "tools/wine-arm64"]),
         ("Pytest", pytest_command),
     ]

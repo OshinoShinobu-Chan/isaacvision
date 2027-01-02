@@ -1,28 +1,36 @@
-"""RGB-only Gymnasium adapter derived from isaac-rl (see THIRD_PARTY.md)."""
+"""RGB Gymnasium adapter derived from isaac-rl (see THIRD_PARTY.md)."""
 
 from __future__ import annotations
 
-import re
 import select
 import socket
+from collections.abc import Iterable
+from copy import deepcopy
 from time import monotonic, monotonic_ns
 from typing import TYPE_CHECKING
 
 import gymnasium as gym
 import numpy as np
+from numpy.typing import NDArray
 
 from ..admission.session import RunVerifier, split_scope
 from ..bridge.actions import ESC, validate_mask
 from ..bridge.protocol import (
+    Frame,
     check_arrival,
     check_departure,
     check_step,
+    clean_reset,
     decode_frame,
+    encode_seed,
     game_seed,
     held_mask,
     read_packet,
 )
-from ..config import validate_size
+from ..bridge.scene import Placement, decode_scene
+from ..config import Control
+from ..observation import PublicView
+from ..observation.public import decode_hud
 
 if TYPE_CHECKING:
     from ..bridge.x11 import GameWindow
@@ -31,10 +39,12 @@ if TYPE_CHECKING:
 _DOORS = frozenset(map(str, range(-1, 8)))
 
 
-class IsaacEnv(gym.Env):
+class IsaacEnv(gym.Env[NDArray[np.uint8], np.int64]):
     """Drive a single local J835 game, with explicit pause and resume steps.
 
     Notes:
+        Use open_game() for a live session. The launcher supplies validated
+        settings, a bound window and the action set for this controller.
         The caller owns the game process and the optional diagnostic recorder.
         This environment owns the accepted socket and bound window. Calls must
         be serialized. Only the action comparison may try unverified candidates.
@@ -64,39 +74,39 @@ class IsaacEnv(gym.Env):
         conn: socket.socket,
         instance: str,
         *,
-        control: str,
-        allowed,
+        control: Control,
+        allowed: Iterable[int],
         timeout: float,
         pause_renders: int,
         comparison: bool = False,
         recorder: Recorder | None = None,
         verifier: RunVerifier | None = None,
-    ):
+        public_hud: bool = False,
+        scenario: bool = False,
+    ) -> None:
         super().__init__()
-        if not re.fullmatch("[a-f0-9]{32}", instance) or control not in ("mod", "keyboard"):
-            raise ValueError("invalid instance or controller")
-        if type(timeout) not in (int, float) or not 0 < timeout <= 30:
-            raise ValueError("invalid timeout")
-        if type(pause_renders) is not int or not 2 <= pause_renders <= 120:
-            raise ValueError("invalid pause render count")
+        width, height = window.width, window.height
+        self.allowed = frozenset(allowed)
         self._pause_renders = pause_renders
-        self._comparison = comparison is True
+        self._comparison = comparison
         self._verifier = verifier
         self._controller = None
-        width, height = validate_size(window.width, window.height)
+        self._public_hud, self._scenario = public_hud, scenario
+        self._placement: Placement | None = None
+        self._draw = self._view = self._audit = None
         self.instance, self.control = instance, control
-        self.isolation = {}
-        self.allowed = frozenset(map(validate_mask, allowed))
+        self.isolation: dict[str, str | int] = {}
         self.action_space = gym.spaces.Discrete(ESC << 1)
         self.observation_space = gym.spaces.Box(0, 255, (height, width, 3), dtype=np.uint8)
         self._window, self._conn, self._timeout = window, conn, timeout
         self._recorder = recorder
-        self._state = self._image = None
+        self._state: Frame | None = None
+        self._image: NDArray[np.uint8] | None = None
         self._closed = self._ended = False
         self._run = self._ready = self._part = 0
-        self._deadline = None
+        self._deadline: float | None = None
 
-    def _remaining(self):
+    def _remaining(self) -> float:
         if self._deadline is None:
             return self._timeout
         left = self._deadline - monotonic()
@@ -104,10 +114,10 @@ class IsaacEnv(gym.Env):
             raise TimeoutError("game response deadline")
         return left
 
-    def _read(self):
+    def _read(self) -> list[str]:
         return read_packet(self._conn, self.instance, self._remaining())
 
-    def _wait_for(self, run, step, packet_type):
+    def _wait_for(self, run: int, step: int, packet_type: str) -> list[str]:
         try:
             return self._read()
         except TimeoutError as exc:
@@ -118,11 +128,11 @@ class IsaacEnv(gym.Env):
             exc.add_note(f"control={self.control} run={run} step={step} waiting_for={packet_type}")
             raise
 
-    def _send(self, text):
+    def _send(self, text: str) -> None:
         self._conn.settimeout(self._remaining())
         self._conn.sendall((text + "\n").encode("ascii"))
 
-    def _frame(self, reply, seed):
+    def _frame(self, reply: list[str], seed: str) -> tuple[Frame, dict[str, int | str] | None]:
         if self._verifier is None:
             return decode_frame(reply, seed), None
         scope, payload = split_scope(reply)
@@ -133,15 +143,41 @@ class IsaacEnv(gym.Env):
             raise ValueError("admission data and game frame disagree")
         return state, scope
 
-    def _record(self, info, image=None):
+    def _draw_frame(self, packet: list[str], seed: str, *, arriving: bool = False):
+        """Bind optional public and private records to exactly one active draw."""
+        self._draw = None
+        header = extra = None
+        observed = monotonic_ns()
+        if packet[0] == "VIEW1":
+            if not self._public_hud or len(packet) < 8:
+                raise ValueError("unexpected VIEW1 record")
+            extra, packet = packet[1:7], packet[7:]
+        if arriving:
+            if len(packet) < 5 or packet[0] != "ARRIVE" or packet[3] not in _DOORS:
+                raise ValueError("missing room arrival")
+            header, packet = packet[:4], packet[4:]
+        state, scope = self._frame(packet, seed)
+        if extra is not None:
+            counts = decode_hud(extra[:5], state)
+            audit = None
+            if self._placement is not None:
+                audit = decode_scene(extra[5], self._placement, state)
+            elif extra[5] != "-":
+                raise ValueError("unsolicited private scene data")
+            self._draw = observed, counts, audit
+        elif self._public_hud and not state["paused"]:
+            raise ValueError("missing VIEW1 for active draw")
+        return state, scope, header
+
+    def _record(self, info: dict, image: NDArray[np.uint8] | None = None) -> None:
         if self._recorder is not None:
             self._recorder.append(info, image)
 
-    def _identity(self):
+    def _identity(self) -> dict[str, str]:
         suffix = f":{self._part}" if self._part else ""
         return dict(instance=self.instance, segment=f"{self.instance}:{self._run}{suffix}")
 
-    def _boundary(self, kind, reason, **details):
+    def _boundary(self, kind: str, reason: str, **details) -> None:
         event = dict(kind=kind, reason=reason, at_ns=monotonic_ns(), **self._identity(), **details)
         if self._state is not None:
             event.update(
@@ -152,11 +188,26 @@ class IsaacEnv(gym.Env):
         self._ended = True
         self._record(event)
 
-    def _capture(self, state, info):
+    def _capture(self, state: Frame, info: dict) -> NDArray[np.uint8]:
         rgb = self._window.read_rgb(present=state["present"])
         ready = monotonic_ns()
-        if not self.observation_space.contains(rgb):
-            raise ValueError("unexpected game pixels")
+        if self._draw is not None and not rgb.any():
+            raise ValueError("blank game draw for active public observation")
+        self._view = self._audit = None
+        if self._draw is not None:
+            observed, counts, self._audit = self._draw
+            self._view = PublicView(
+                self.instance,
+                info.get("next_segment", info["segment"]),
+                state["run"],
+                state["step"],
+                state["tick"],
+                state["present"],
+                observed,
+                ready,
+                *counts,
+            )
+            self._draw = None
         info.update(
             state=state.copy(),
             ready_ns=ready,
@@ -166,7 +217,15 @@ class IsaacEnv(gym.Env):
         self._state, self._image, self._ready = state, rgb, ready
         return rgb.copy()
 
-    def _first_draw(self, run, step, seed, *, arrival_tick=None, marker=None):
+    def _first_draw(
+        self,
+        run: int,
+        step: int,
+        seed: str,
+        *,
+        arrival_tick: int | None = None,
+        marker: list[str] | None = None,
+    ):
         """Match the pre-swap barrier to the post-swap receipt before reading pixels."""
         if marker is None:
             marker = self._wait_for(run, step, "DRAW")
@@ -184,79 +243,81 @@ class IsaacEnv(gym.Env):
         self._send(f"ARMED {run} {step} {tick} {present}")
         packet_type = "FRAME" if arrival_tick is None else "ARRIVE"
         packet = self._wait_for(run, step, packet_type)
-        header = None
-        if arrival_tick is not None:
-            if len(packet) < 5 or packet[0] != "ARRIVE" or packet[3] not in _DOORS:
-                raise ValueError("missing room arrival")
-            header, packet = packet[:4], packet[4:]
-        state, scope = self._frame(packet, seed)
-        if (state["run"], state["step"], state["tick"], state["present"]) != (
-            run,
-            step,
-            tick,
-            present,
-        ):
+        state, scope, header = self._draw_frame(packet, seed, arriving=arrival_tick is not None)
+        stamp = state["run"], state["step"], state["tick"], state["present"]
+        if stamp != (run, step, tick, present):
             raise ValueError("observation does not match its X11 draw barrier")
         return state, scope, header
 
-    def reset(self, *, seed=None, options=None):
-        if self._closed:
-            raise RuntimeError("start a fresh session")
+    def _reset_request(
+        self, seed: int | None, options: dict[str, object] | None
+    ) -> tuple[str, str, Placement | None]:
+        """Validate the public request before touching the current session."""
         if options is not None and type(options) is not dict:
             raise ValueError("reset options must be a dictionary or None")
+        if self._scenario:
+            if seed is not None and options is not None and len(options) == 1:
+                placement = options.get("placement")
+                if type(placement) is Placement:
+                    requested, command = placement.prepared_reset(seed)
+                    return requested, command, placement
+            raise ValueError("prepared session requires a seed and a single placement")
         if options and not (
             self._comparison
             and options.keys() == {"comparison_items"}
             and options["comparison_items"] is True
         ):
             raise ValueError("no reset options; use a J835 numeric seed")
-        requested = game_seed(seed) if seed is not None else None
+        requested = (
+            game_seed(seed)
+            if seed is not None
+            else encode_seed(int(self.np_random.integers(1, 2**32)))
+        )
+        return requested, ("RESET_ITEMS " if options else "RESET ") + requested, None
+
+    def _handshake(self) -> dict | None:
+        hello = self._wait_for(1, 0, "READY")
+        if self._verifier is not None:
+            scope, hello = split_scope(hello)
+            if hello != ["READY", "1", self.control]:
+                raise ValueError("expected a fresh J835 admission handshake")
+            cold_start = self._verifier.confirm(1, scope)
+            self._controller = scope["controller"]
+            self._run = 1
+            return cold_start
+        if len(hello) != 3 or hello[0] != "READY" or hello[2] != self.control:
+            raise ValueError("unexpected game handshake")
+        self._run = int(hello[1])
+        if self._run <= 0:
+            raise ValueError("invalid initial run")
+        return None
+
+    def reset(
+        self, *, seed: int | None = None, options: dict[str, object] | None = None
+    ) -> tuple[NDArray[np.uint8], dict]:
+        if self._closed:
+            raise RuntimeError("start a fresh session")
+        requested, command, placement = self._reset_request(seed, options)
         super().reset(seed=seed)
-        if requested is None:
-            requested = game_seed(int(self.np_random.integers(1, 2**32)))
         try:
             self._window.release()
             self._window.check()
             if self._state is not None and not self._ended:
                 self._boundary("close", "reset", terminated=False, truncated=True)
             self._deadline = monotonic() + self._timeout
-            cold_start = None
-            if not self._run:
-                hello = self._wait_for(1, 0, "READY")
-                if self._verifier is not None:
-                    scope, hello = split_scope(hello)
-                    if hello != ["READY", "1", self.control]:
-                        raise ValueError("expected a fresh J835 admission handshake")
-                    cold_start = self._verifier.confirm(1, scope)
-                    self._controller = scope["controller"]
-                if len(hello) != 3 or hello[0] != "READY" or hello[2] != self.control:
-                    raise ValueError("unexpected game handshake")
-                self._run = int(hello[1])
-                if self._run <= 0:
-                    raise ValueError("invalid initial run")
+            cold_start = self._handshake() if not self._run else None
             self._image = self._state = None
-            self._send(("RESET_ITEMS " if options else "RESET ") + requested)
+            self._placement = placement
+            self._draw = self._view = self._audit = None
+            self._send(command)
             state, scope, _ = self._first_draw(self._run + 1, 0, requested)
-            if (
-                state["run"] != self._run + 1
-                or state["step"] != 0
-                or not state["controls"]
-                or state["queried"]
-                or state["received"]
-                or state["interim_queried"]
-                or state["input_tick"]
-                or state["pressed_queried"]
-                or state["triggered_queried"]
-                or state["buttons"]
-                or state["held_shoot"]
-                or state["frozen_renders"]
-                or state["paused"]
-                or state["character"] != 0
-            ):
+            if not clean_reset(state):
                 raise ValueError("reset did not yield a clean new run")
             self._run, self._ended = state["run"], False
             self._part = 0
-            info = dict(kind="reset", seed=requested, paused=False, **self._identity())
+            info: dict[str, object] = dict(
+                kind="reset", seed=requested, paused=False, **self._identity()
+            )
             if self._verifier is not None:
                 if cold_start is not None:
                     info["cold_start"] = cold_start
@@ -278,13 +339,25 @@ class IsaacEnv(gym.Env):
         finally:
             self._deadline = None
 
-    def observe(self):
+    def observe(self) -> NDArray[np.uint8]:
         """Return a private copy of the last complete RGB frame."""
         if self._image is None:
             raise RuntimeError("no current observation")
         return self._image.copy()
 
-    def get_state(self):
+    def observe_public(self) -> PublicView:
+        """Read the current synchronized HUD; request public_hud=True at launch."""
+        if self._ended or self._view is None:
+            raise RuntimeError("no current public observation")
+        return self._view
+
+    def scene_evidence(self) -> dict:
+        """Copy the private event record for a prepared draw, outside policy and teacher APIs."""
+        if self._ended or self._audit is None:
+            raise RuntimeError("no current scene evidence")
+        return deepcopy(self._audit)
+
+    def get_state(self) -> Frame:
         """Return game-side diagnostics, kept separate from policy observations."""
         if self._state is None:
             raise RuntimeError("no current state")
@@ -329,7 +402,7 @@ class IsaacEnv(gym.Env):
     def _cross(self, old, reply, info):
         """Release input at the source and verify the first neutral destination draw."""
         self._window.release()
-        if len(reply) < 3 or info["selected"] == ESC or reply[1] not in _DOORS:
+        if len(reply) < 3 or reply[1] not in _DOORS:
             raise ValueError("unexpected transition trigger")
         leave = int(reply[1])
         edge, scope = self._frame(reply[2:], old["seed"])
@@ -338,7 +411,7 @@ class IsaacEnv(gym.Env):
             info["departure_scope"] = scope
         # LeaveDoor can still reflect the previous door on an ordinary descent.
         # Only accept suppressed direction queries if a real level change follows.
-        check_departure(old, edge, info["selected"], level_candidate=True)
+        check_departure(old, edge, info["selected"])
         self._send(f"NEUTRAL {edge['run']} {edge['step']}")
         marker = self._wait_for(edge["run"], edge["step"], "DRAW/END")
         if marker[0] == "END":
@@ -347,15 +420,9 @@ class IsaacEnv(gym.Env):
             edge["run"], edge["step"], old["seed"], arrival_tick=edge["tick"] + 1, marker=marker
         )
         room_at, level_at, enter = map(int, arrival[1:])
-        kind = "level" if level_at else "room"
-        if (
-            arrival[1:3] != [str(room_at), str(level_at)]
-            or not edge["present"] < room_at < state["present"]
-            or (level_at and not room_at <= level_at < state["present"])
-            or (not level_at and (leave < 0 or enter < 0))
-        ):
-            raise ValueError("inconsistent room event timing or door slots")
-        check_arrival(edge, state, kind)
+        if arrival[1:3] != [str(room_at), str(level_at)]:
+            raise ValueError("invalid room event counters")
+        kind = check_arrival(edge, state, room_at, level_at or None, leave, enter)
         # Construct the success record separately. A failed capture must leave
         # the original source segment intact, including in the fault record.
         accepted = dict(
@@ -380,13 +447,11 @@ class IsaacEnv(gym.Env):
         self._part += 1
         return frame, 0.0, False, False, accepted
 
-    def step(self, action):
-        old = self.get_state()
-        if self._ended:
+    def step(self, action: int | np.integer) -> tuple[NDArray[np.uint8], float, bool, bool, dict]:
+        old = self._state
+        if old is None or self._ended:
             raise RuntimeError("reset required")
-        mask = validate_mask(action)
-        if mask not in self.allowed:
-            raise ValueError("unverified action; run the action comparison first")
+        mask = validate_mask(action, self.allowed)
         if old["paused"] and mask != ESC:
             raise ValueError("game is paused; use Esc to resume or reset the episode")
         info = dict(
@@ -431,7 +496,7 @@ class IsaacEnv(gym.Env):
                 return self._finish(old, end, info)
             if reply[0] == "END":
                 return self._finish(old, reply, info)
-            state, _ = self._frame(reply, old["seed"])
+            state, _, _ = self._draw_frame(reply, old["seed"])
             if (
                 state["run"] != self._run
                 or state["step"] != old["step"] + 1
@@ -448,7 +513,7 @@ class IsaacEnv(gym.Env):
                 after_edge = state["present"] - info["escape_present"]
                 if after_edge < (self._pause_renders if entering_pause else 1):
                     raise ValueError("invalid Esc transition timing")
-            paired, valid = check_step(old, state, mask, self._pause_renders)
+            paired, valid = check_step(old, state, mask)
             info.update(
                 received=ESC if mask == ESC else held_mask(state),
                 paused=bool(state["paused"]),
@@ -494,7 +559,7 @@ class IsaacEnv(gym.Env):
             # Report the cleanup error without losing the original truncation.
             info["close_error"] = str(exc)
 
-    def takeover(self):
+    def takeover(self) -> None:
         """Stop dispatch and end this session before handing over control."""
         if not self._closed:
             try:
@@ -503,7 +568,7 @@ class IsaacEnv(gym.Env):
             finally:
                 self.close()
 
-    def close(self):
+    def close(self) -> None:
         if self._closed:
             return
         self._closed = True
@@ -513,4 +578,5 @@ class IsaacEnv(gym.Env):
                 self._boundary("close", "closed", terminated=False, truncated=True)
         finally:
             self._state = self._image = None
+            self._draw = self._audit = self._view = self._placement = None
             self._conn.close()

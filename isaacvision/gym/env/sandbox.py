@@ -208,30 +208,32 @@ def _restrict_sockets(lib):
 def _runtime_files(paths: Paths, launcher: Path, server: Path) -> list[Path]:
     # The isolated child runs this file without the project on sys.path.
     # Only the parent resolves and checks user-configured runtime locations.
-    from .._paths import WINE_WRAPPER
-    from ..config.settings import check_private_path
+    from isaacvision.config.paths import resolve_nonprivate_path
 
-    files = [launcher, server]
-    if launcher.resolve() == WINE_WRAPPER:
+    from .._paths import WINE_WRAPPER
+
+    binary = resolve_nonprivate_path(launcher, strict=True)
+    files = {binary}
+    if server != launcher:
+        files.add(resolve_nonprivate_path(server, strict=True))
+    if binary == WINE_WRAPPER:
         base = launcher.parent
-        files.append(paths.box64 or base / "box64-build/box64")
-        files.append(paths.x86_lib_dir or base / "x86-libs/lib/x86_64-linux-gnu")
+        files.add(resolve_nonprivate_path(paths.box64 or base / "box64-build/box64", strict=True))
+        libraries = paths.x86_lib_dir or base / "x86-libs/lib/x86_64-linux-gnu"
+        files.add(resolve_nonprivate_path(libraries, strict=True))
         wine = paths.wine_home or base / "wine-dist"
     else:
-        wine = launcher.resolve().parent.parent if launcher.parent.name == "bin" else None
+        wine = binary.parent.parent if launcher.parent.name == "bin" else None
     if wine is not None:
-        check_private_path(wine)
-        home = wine.resolve(strict=True)
+        home = resolve_nonprivate_path(wine, strict=True)
         for sub in ("bin", "lib", "share"):
             directory = wine / sub
             if directory.is_dir():
-                target = directory.resolve(strict=True)
+                target = resolve_nonprivate_path(directory, strict=True)
                 if target == home or not target.is_relative_to(home):
                     raise ValueError("Wine runtime directory escaped its installation")
-                files.append(target)
-    for path in files:
-        check_private_path(path)
-    return sorted({path.resolve(strict=True) for path in files})
+                files.add(target)
+    return sorted(files)
 
 
 @contextmanager
@@ -244,9 +246,9 @@ def guarded_wine(
     *,
     baseline: Path | None = None,
 ):
-    """Return guarded argv prefixes for startup, the game and server shutdown."""
-    require_support()
-    if root.resolve() != root or root.stat().st_uid != os.geteuid() or root.stat().st_mode & 0o077:
+    """Build guarded commands after the launcher's preflight has called require_support()."""
+    info = root.stat()
+    if root.resolve() != root or info.st_uid != os.geteuid() or info.st_mode & 0o077:
         raise ValueError("Wine guard requires a private, owned instance directory")
     files = _runtime_files(paths, Path(binary), Path(server[0]))
     source = baseline.resolve(strict=True) if baseline is not None else None

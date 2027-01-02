@@ -12,15 +12,23 @@ IsaacVision 将《以撒的结合：忏悔》v1.7.9b.J835 接入 Linux 上的 Gy
 | 编写策略 | [Gymnasium 环境接口](docs/isaac-env.md#5-gymnasium-环境接口) · [动作空间与观测空间](docs/isaac-env.md#6-动作空间与观测空间) |
 | 切换小地图显示 | [Gym 默认隐藏小地图：恢复原版显示或独立安装 Mod](docs/isaac-env.md#隐藏小地图) |
 | 并行运行 | [多实例示例](docs/isaac-env.md#7-多实例并行运行) · [存档隔离与安全说明](docs/isaac-env.md#8-存档隔离与安全说明) |
+| 场景与训练 | [检查场景配方](docs/pretraining.md) · [选择程序教师](docs/pretraining.md#选择程序教师) · [训练与恢复](docs/pretraining.md#运行一次有限训练) · [查看直播](docs/pretraining.md#查看训练网页) |
 | 验证和排查 | [动作验证](docs/isaac-env.md#动作验证) · [时序检查](docs/isaac-env.md#时序检查) · [录制与回放](docs/isaac-env.md#交互录制与回放) · [性能测试](docs/isaac-env.md#性能测试) |
 
 [默认配置](isaacvision.toml) · [模型训练范围](docs/isaac-env.md#模型训练范围) · [第三方代码与分发边界](THIRD_PARTY.md)
 
-用 `from isaacvision.gym import IsaacEnv, open_game` 导入环境接口。[Gym 源码](isaacvision/gym/)与[对应测试](tests/gym/)按相同的子模块组织。构建和检查脚本位于 [tools/](tools/)。
+用 `from isaacvision.gym import IsaacEnv, open_game` 导入环境接口。预训练从 `python -m isaacvision.pretrain` 启动。
+
+| 组件 | 源码 | 测试 |
+|---|---|---|
+| 配置加载与路径校验 | [config](isaacvision/config/) | [tests/config](tests/config/) |
+| 游戏环境与公开观测 | [gym](isaacvision/gym/) | [tests/gym](tests/gym/) |
+| WorldToken N1 与推理接口 | [models/worldtoken](isaacvision/models/worldtoken/) | [tests/models/worldtoken](tests/models/worldtoken/) |
+| 预训练、评测与训练网页 | [pretrain](isaacvision/pretrain/) | [tests/pretrain](tests/pretrain/) |
 
 ## 开发者检查
 
-开发中按改动范围运行相关测试。涉及实机行为、动作报告绑定或实例隔离时，合并同一批改动，在源码根目录运行一次完整检查。先按指南[安装依赖](docs/isaac-env.md#2-安装与配置)并[准备游戏和存档](docs/isaac-env.md#3-准备游戏和存档)。脚本会自行生成动作对照报告，无需提前运行 `compare`。
+[构建和检查脚本](tools/)在源码根目录运行。开发中按改动范围运行相关测试。涉及实机行为、动作报告绑定或实例隔离时，合并同一批改动，运行一次完整检查。先按指南[安装依赖](docs/isaac-env.md#2-安装与配置)并[准备游戏和存档](docs/isaac-env.md#3-准备游戏和存档)。脚本会自行生成动作对照报告，无需提前运行 `compare`。
 
 ```sh
 uv run --locked python -m tools.check

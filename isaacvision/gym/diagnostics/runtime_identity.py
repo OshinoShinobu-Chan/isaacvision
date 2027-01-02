@@ -4,14 +4,16 @@ import hashlib
 import os
 import platform
 import stat
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from itertools import islice
 from pathlib import Path
 
+from isaacvision.config.paths import resolve_nonprivate_path
+
 from .._paths import WINE_WRAPPER
 from ..config import Config
-from ..config.settings import check_private_path
-from ..env.launch import _wine_commands
+from ..config.commands import wine_commands
 
 _MAX_LIBRARY_ENTRIES = 4096
 _MAX_LIBRARY_BYTES = 512 << 20
@@ -27,7 +29,7 @@ def _executable_sha256(path: Path, label: str) -> str:
 
 
 @contextmanager
-def _pin_path(path: Path, dir_fd: int | None = None):
+def _pin_path(path: Path, dir_fd: int | None = None) -> Generator[int]:
     """Open a resolved path component by component without following new symlinks."""
     with ExitStack() as stack:
         for part in path.parts[:-1]:
@@ -64,14 +66,13 @@ def _library_file(fd: int, remaining: int) -> tuple[bytes, int]:
 
 
 def _library_tree_sha256(directory: Path) -> str:
-    check_private_path(directory)
-    root = directory.resolve(strict=True)
+    root = resolve_nonprivate_path(directory, strict=True)
     if Path.home().resolve().is_relative_to(root):
         raise ValueError("overly broad x86 runtime library directory")
     digest = hashlib.sha256()
     entries, size = 0, 0
 
-    def walk(fd, path):
+    def walk(fd: int, path: Path) -> None:
         nonlocal entries, size
         if len(path.parts) > _MAX_LIBRARY_DEPTH:
             raise ValueError("x86 runtime library directory is too deep")
@@ -111,7 +112,7 @@ def _library_tree_sha256(directory: Path) -> str:
 
 def runtime_identity(config: Config) -> dict[str, str]:
     """Return the host architecture and selected Wine runtime hashes, without local paths."""
-    binary, server_command = _wine_commands(config)
+    binary, server_command = wine_commands(config)
     launcher = Path(binary)
     identity = {
         "machine": platform.machine(),

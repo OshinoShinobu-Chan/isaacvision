@@ -6,6 +6,13 @@ local instance = assert(os.getenv("IV_INSTANCE"))
 local mode = os.getenv("IV_CONTROL")
 local comparison = os.getenv("IV_COMPARISON") == "1"
 local admission = os.getenv("IV_ADMISSION") == "1"
+local view = os.getenv("IV_PUBLIC_HUD") == "1"
+local scene, preparation
+if os.getenv("IV_SCENARIO") == "1" then
+    assert(admission and view and not comparison and mode == "mod")
+    scene = require("iv_scene")
+end
+assert(not view or (admission and not comparison))
 local save_id = os.getenv("IV_SAVE_ID")
 if admission then
     assert(save_id and #save_id == 64 and save_id:match("^[0-9a-f]+$"))
@@ -50,6 +57,7 @@ end
 
 local function stop(reason)
     clear()
+    preparation = nil
     stopped = true
     if tcp then
         if reason then tcp:send(prefix .. "STOP|" .. reason .. "\n") end
@@ -79,10 +87,15 @@ end
 local function command(only_reset, paused)
     local line = read_line()
     if not line then return end
-    local seed = line:match("^RESET (%w%w%w%w %w%w%w%w)$")
+    local seed = not scene and line:match("^RESET (%w%w%w%w %w%w%w%w)$")
     local items = comparison and line:match("^RESET_ITEMS (%w%w%w%w %w%w%w%w)$")
     seed = seed or items
-    if line == "RESET" or seed then
+    if scene and line:sub(1, 5) == "PREP " then
+        local ok, value = pcall(scene.parse, line)
+        if not ok then stop("command"); return end
+        preparation, seed = value, value.seed
+    end
+    if (not scene and line == "RESET") or seed then
         clear()
         comparison_items = not not items
         resetting = true
@@ -92,7 +105,7 @@ local function command(only_reset, paused)
     if line == "CLOSE" then stop(); return end
     local n, code = line:match("^STEP (%d+) (%d+)$")
     code = code and math.tointeger(code)
-    if only_reset or tonumber(n) ~= step + 1 or not code or code > ESC
+    if only_reset or tonumber(n) ~= step + 1 or not code or code > ESC or (scene and code == ESC)
         or (paused and code ~= ESC) or (code & 5) == 5 or (code & 10) == 10 then
         stop("command"); return
     end
@@ -238,6 +251,22 @@ local function menu_render()
     end
 end
 
+-- Bind HUD text and private evidence to the exact draw. Nothing carries over
+-- to the next packet. Icons, entity IDs and scene records are not HUD text.
+local function view_packet(draw)
+    local player = Isaac.GetPlayer(0)
+    local counts = "?"
+    if game:GetHUD():IsVisible() and not game:GetSeeds():HasSeedEffect(10)
+        and player:GetNumGigaBombs() == 0 then
+        counts = table.concat({player:GetNumCoins(), player:GetNumBombs(), player:GetNumKeys()}, ",")
+    end
+    local audit = "-"
+    if scene then
+        audit = scene.snapshot(preparation, game, run, step, draw.tick, draw.present)
+    end
+    return table.concat({"VIEW1", run, step, draw.tick, draw.present, counts, audit, ""}, "|")
+end
+
 local function on_render()
     if stopped then return end
     present = present + 1
@@ -259,6 +288,7 @@ local function on_render()
             stop("stale_draw"); return
         end
         pending.present = present
+        if view then pending.view = view_packet(pending) end
         if step == 0 or pending.arrival then
             -- Loading screens can draw without a POST_RENDER callback. Arm
             -- XDamage after those screens and before the first controlled swap.
@@ -307,6 +337,9 @@ local function on_update()
     if game:IsPaused() then begin_crossing(player); return end
     if step == 0 and (game:GetFrameCount() < 10 or not player:AreControlsEnabled()) then return end
     if pending then stop("missed_update"); return end
+    if scene and step == 0 and tcp then
+        if not scene.prepare(preparation, game, player, run) then return end
+    end
     if admission and step == 0 then
         Isaac.DebugString(table.concat({"[IV2] run", run, instance, save_id}, " "))
     end
@@ -374,7 +407,7 @@ local function on_input(entity, hook, button)
     -- query, before answering it, so the X11 client can read the previous draw.
     if pending and pending.present then
         if game:GetNumPlayers() ~= 1 or game:IsPaused() then stop("inactive"); return end
-        local packet = pending.body .. "|" .. pending.present
+        local packet = (pending.view or "") .. pending.body .. "|" .. pending.present
         source_tick = pending.tick
         pending = nil
         if not send(packet) then return end
@@ -452,6 +485,17 @@ local callbacks = {
     [18]=function() room_event(true) end, [19]=function() room_event(false) end,
     [17]=function() if not resetting then stop("exit") end end
 }
+
+if scene then
+    callbacks[38] = function(pickup, other)
+        if not resetting then scene.notice(preparation, game, run, step, 38, pickup, other) end
+    end
+    callbacks[11] = function(entity, amount, flags, ref)
+        if not resetting then
+            scene.notice(preparation, game, run, step, 11, entity, ref and ref.Entity, amount)
+        end
+    end
+end
 
 local function invoke(id, ...)
     if stopped or not callbacks[id] then return end

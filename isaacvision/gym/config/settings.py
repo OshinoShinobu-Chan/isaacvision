@@ -1,82 +1,18 @@
 """Read one immutable runtime configuration, resolving paths at their source."""
 
-import math
 import os
 import re
-import tomllib
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Literal, Self
 
-from .._paths import PROJECT_ROOT
+from isaacvision.config.loader import Section, load_sections, path_text
 
-DEFAULT_CONFIG = PROJECT_ROOT / "isaacvision.toml"
-_LOCAL_CONFIG = DEFAULT_CONFIG.with_name("isaacvision.local.toml")
 MAX_PIXELS = 4096 * 2160
-_PROTECTED_OUTPUTS = ("temp_dir", "action_report", "build_dir", "luasocket")
-_PRIVATE_DIRECTORIES = {
-    "compatdata",
-    "dropbox",
-    "google drive",
-    "googledrive",
-    "icloud drive",
-    "iclouddrive",
-    "megasync",
-    "nextcloud",
-    "onedrive",
-    "pclouddrive",
-    "remote",
-    "steam cloud",
-    "steamcloud",
-    "userdata",
-}
-_STEAM_DIRECTORIES = {".steam", "com.valvesoftware.steam", "steam", "steamapps"}
-_ISAAC_SAVE_DIRECTORIES = {
-    "binding of isaac afterbirth",
-    "binding of isaac afterbirth+",
-    "binding of isaac rebirth",
-    "binding of isaac repentance",
-    "binding of isaac repentance+",
-}
-_SAVE_PARENTS = {"application support", "documents", "my documents", "my games", "saved games"}
+Control = Literal["mod", "keyboard"]
 
 
-def _is_private_path(path: Path) -> bool:
-    parts = tuple(part.casefold() for part in path.parts)
-    for index, (parent, part) in enumerate(zip(parts, parts[1:], strict=False), 1):
-        if (
-            part in _PRIVATE_DIRECTORIES
-            or part.startswith(("dropbox (", "onedrive - "))
-            or (parent in _STEAM_DIRECTORIES and part == "cloud")
-            or (parent == "library" and part == "cloudstorage")
-        ):
-            return True
-        # The game title is common in install paths too; identify the save layout.
-        title = part.removeprefix("the ")
-        if title in _ISAAC_SAVE_DIRECTORIES and (
-            parent in _SAVE_PARENTS
-            or parts[index - 2 : index] == (".local", "share")
-            or "appdata" in parts[:index]
-        ):
-            return True
-    return False
-
-
-def _resolve_nonprivate_path(path: Path) -> Path:
-    absolute = path.absolute()
-    if _is_private_path(absolute):
-        raise ValueError(f"path must be outside personal cloud data directories: {path}")
-    resolved = Path(os.path.realpath(absolute))
-    if resolved != absolute and _is_private_path(resolved):
-        raise ValueError(f"path must be outside personal cloud data directories: {path}")
-    return resolved
-
-
-def check_private_path(path: Path) -> None:
-    """Reject personal or cloud-data locations, including aliases; leave the path unchanged."""
-    _resolve_nonprivate_path(path)
-
-
-def _integer(key, value, maximum, minimum=1):
+def _integer(key: str, value: int, maximum: int, minimum: int = 1) -> None:
     if type(value) is not int or not minimum <= value <= maximum:
         raise ValueError(f"{key} must be an integer in [{minimum}, {maximum}]")
 
@@ -157,18 +93,6 @@ class Display:
     pause_renders: int
     hide_minimap: bool
 
-    def __post_init__(self):
-        validate_size(self.width, self.height)
-        _integer("display.max_render_scale", self.max_render_scale, 99)
-        _integer("display.xvfb_min_width", self.xvfb_min_width, 4096)
-        _integer("display.xvfb_min_height", self.xvfb_min_height, 4096)
-        _integer("display.xvfb_margin", self.xvfb_margin, 1024, 0)
-        _integer("display.pause_renders", self.pause_renders, 120, 2)
-        if type(self.vsync) is not bool:
-            raise ValueError("display.vsync must be a boolean")
-        if type(self.hide_minimap) is not bool:
-            raise ValueError("display.hide_minimap must be a boolean")
-
     @property
     def size(self) -> tuple[int, int]:
         return self.width, self.height
@@ -194,18 +118,10 @@ class Runtime:
         comparison_seed (int): Diagnostic J835 seed, 1–4294967295.
     """
 
-    control: str
+    control: Control
     software_rendering: bool
     lp_num_threads: int
     comparison_seed: int
-
-    def __post_init__(self):
-        if self.control not in ("mod", "keyboard"):
-            raise ValueError("runtime.control must be mod or keyboard")
-        if type(self.software_rendering) is not bool:
-            raise ValueError("runtime.software_rendering must be a boolean")
-        _integer("runtime.lp_num_threads", self.lp_num_threads, 256)
-        _integer("runtime.comparison_seed", self.comparison_seed, 0xFFFFFFFF)
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,33 +166,6 @@ class Timeouts:
     wineserver: float
     build: float
 
-    def __post_init__(self):
-        caps = {
-            "step": 30,
-            "x11": 30,
-            "guard_poll": 1,
-            "poll": 1,
-            "menu_interval": 10,
-            "menu_transition": 10,
-            "menu_hold": 1,
-            "stop": 30,
-            "idle": 3600,
-            "build": 3600,
-        }
-        for setting in fields(self):
-            value = getattr(self, setting.name)
-            cap = caps.get(setting.name, 600)
-            if (
-                type(value) not in (int, float)
-                or not 0.001 <= value <= cap
-                or not math.isfinite(value)
-            ):
-                raise ValueError(f"timeouts.{setting.name} must be in [0.001, {cap}] seconds")
-        if self.idle <= self.step:
-            raise ValueError("timeouts.idle must exceed timeouts.step")
-        if self.stop <= self.guard_poll:
-            raise ValueError("timeouts.stop must exceed timeouts.guard_poll")
-
 
 @dataclass(frozen=True, slots=True)
 class Admission:
@@ -287,7 +176,7 @@ class Admission:
         and cloud storage. Loading also checks the owner, contents and every unlock.
 
     Attributes:
-        baseline_file (Path): Absolute Repentance slot 1 path without parent traversal.
+        baseline_file (Path): Absolute Repentance slot 1 path. Save access rejects parent traversal.
         baseline_sha256 (str | None): Expected digest, exactly 64 lowercase hex digits.
             Leave unset for the first import. A launch always requires a pinned digest.
     """
@@ -295,22 +184,71 @@ class Admission:
     baseline_file: Path
     baseline_sha256: str | None = None
 
-    def __post_init__(self):
-        path = self.baseline_file
-        if (
-            not isinstance(path, Path)
-            or path.anchor != "/"
-            or not path.name
-            or ".." in path.parts
-            or any(part.strip() != part for part in path.parts)
-            or re.search(r"[\x00-\x1f\x7f\\]", str(path))
-        ):
-            raise ValueError("admission.baseline_file must be an unambiguous absolute file path")
-        if self.baseline_sha256 is not None and (
-            not isinstance(self.baseline_sha256, str)
-            or not re.fullmatch("[0-9a-f]{64}", self.baseline_sha256)
-        ):
-            raise ValueError("admission.baseline_sha256 must be 64 lowercase hexadecimal digits")
+
+def _minimap(value: bool) -> bool:
+    if type(value) is not bool:
+        raise ValueError("display.hide_minimap must be a boolean")
+    return value
+
+
+def parse_control(value: Control) -> Control:
+    if value not in ("mod", "keyboard"):
+        raise ValueError("runtime.control must be mod or keyboard")
+    return value
+
+
+_TIMEOUT_CAPS = {
+    "step": 30,
+    "x11": 30,
+    "guard_poll": 1,
+    "poll": 1,
+    "menu_interval": 10,
+    "menu_transition": 10,
+    "menu_hold": 1,
+    "stop": 30,
+    "idle": 3600,
+    "build": 3600,
+}
+
+
+def parse_timeout(key: str, value: float) -> float:
+    cap = _TIMEOUT_CAPS.get(key, 600)
+    if type(value) not in (int, float) or not 0.001 <= value <= cap:
+        raise ValueError(f"timeouts.{key} must be in [0.001, {cap}] seconds")
+    return value
+
+
+def _display(values: dict) -> Display:
+    display = Display(**values)
+    validate_size(*display.size)
+    _integer("display.max_render_scale", display.max_render_scale, 99)
+    _integer("display.xvfb_min_width", display.xvfb_min_width, 4096)
+    _integer("display.xvfb_min_height", display.xvfb_min_height, 4096)
+    _integer("display.xvfb_margin", display.xvfb_margin, 1024, 0)
+    _integer("display.pause_renders", display.pause_renders, 120, 2)
+    if type(display.vsync) is not bool:
+        raise ValueError("display.vsync must be a boolean")
+    _minimap(display.hide_minimap)
+    return display
+
+
+def _runtime(values: dict) -> Runtime:
+    runtime = Runtime(**values)
+    parse_control(runtime.control)
+    if type(runtime.software_rendering) is not bool:
+        raise ValueError("runtime.software_rendering must be a boolean")
+    _integer("runtime.lp_num_threads", runtime.lp_num_threads, 256)
+    _integer("runtime.comparison_seed", runtime.comparison_seed, 0xFFFFFFFF)
+    return runtime
+
+
+def _timeouts(values: dict) -> Timeouts:
+    times = Timeouts(**{key: parse_timeout(key, value) for key, value in values.items()})
+    if times.idle <= times.step:
+        raise ValueError("timeouts.idle must exceed timeouts.step")
+    if times.stop <= times.guard_poll:
+        raise ValueError("timeouts.stop must exceed timeouts.guard_poll")
+    return times
 
 
 def _report_path(template: Path, display: Display) -> Path:
@@ -348,30 +286,50 @@ class Config:
     admission: Admission
     _report_template: Path | None = field(default=None, repr=False)
 
-    def __post_init__(self):
-        locations = [("admission.baseline_file", self.admission.baseline_file)]
-        locations.extend((f"paths.{key}", getattr(self.paths, key)) for key in _PROTECTED_OUTPUTS)
-        checked = [(key, path, _resolve_nonprivate_path(path)) for key, path in locations]
-        game_dir = self.paths.game_dir
-        resolved_game_dir = game_dir.resolve()
-        for key, path, resolved in checked:
-            if path.is_relative_to(game_dir) or resolved.is_relative_to(resolved_game_dir):
-                raise ValueError(f"{key} must be outside the game installation")
+    def isolated_baseline(self) -> Path:
+        """Select the baseline for a no-follow read against the current installation."""
+        path = self.admission.baseline_file
+        if path.anchor != "/" or path.is_relative_to(self.paths.game_dir.resolve()):
+            raise ValueError("admission.baseline_file must be outside the game installation")
+        return path
 
-    def with_minimap(self, hide_minimap: bool | None) -> "Config":
-        """Select the display and matching report without rereading the configuration."""
-        if hide_minimap is None or hide_minimap is self.display.hide_minimap:
-            return self
-        display = replace(self.display, hide_minimap=hide_minimap)
+    def check_outputs(self, *destinations: Path) -> None:
+        """Keep resolved or no-follow destinations separate from the two originals."""
+        for original, label in (
+            (self.paths.game_dir, "game installation"),
+            (self.admission.baseline_file, "save baseline"),
+        ):
+            root = original.resolve()
+            if any(path.is_relative_to(root) for path in destinations):
+                raise ValueError(f"output must be outside the {label}")
+
+    def select(self, hide_minimap: bool | None, action_report: str | Path | None) -> Self:
+        """An explicit report always wins, even if the unused display template is unsafe."""
+        display = self.display
+        if hide_minimap is not None and hide_minimap is not display.hide_minimap:
+            display = replace(display, hide_minimap=_minimap(hide_minimap))
         paths = self.paths
         template = self._report_template
+        if action_report is not None:
+            paths = replace(paths, action_report=Path(action_report).absolute())
+            template = None
+        elif display is self.display:
+            return self
         # Preserve explicit paths, including per-case regression reports.
-        if template is not None and paths.action_report == _report_path(template, self.display):
+        elif template is not None and paths.action_report == _report_path(template, self.display):
             paths = replace(paths, action_report=_report_path(template, display))
-        return replace(self, display=display, paths=paths)
+        return replace(self, display=display, paths=paths, _report_template=template)
+
+    def with_minimap(self, hide_minimap: bool | None) -> Self:
+        """Select the display and matching report without rereading the configuration."""
+        return self.select(hide_minimap, None)
 
 
-def _baseline_file(value, base: Path) -> Path:
+def _admission(key: str, value: object, base: Path) -> Path | str:
+    if key == "baseline_sha256":
+        if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+            raise ValueError("admission.baseline_sha256 must be 64 lowercase hexadecimal digits")
+        return value
     if (
         not isinstance(value, str)
         or value.rsplit("/", 1)[-1] in {"", ".", ".."}
@@ -379,12 +337,15 @@ def _baseline_file(value, base: Path) -> Path:
         or (value.startswith("~") and not value.startswith("~/"))
     ):
         raise ValueError("admission.baseline_file must specify a file path")
-    return base / Path(value).expanduser()
+    path = base / Path(value).expanduser()
+    if any(part.strip() != part for part in path.parts) or re.search(
+        r"[\x00-\x1f\x7f\\]", str(path)
+    ):
+        raise ValueError("admission.baseline_file must be an unambiguous absolute file path")
+    return path
 
 
-def _path(key, value, base):
-    if not isinstance(value, str) or any(c in value for c in "\0\r\n"):
-        raise ValueError(f"paths.{key} must be a path string")
+def _path(key: str, value: object, base: Path) -> Path | str | None:
     if value == "" and key in {
         "wineserver",
         "toolchain_bin",
@@ -393,30 +354,43 @@ def _path(key, value, base):
         "x86_lib_dir",
     }:
         return None
-    if not value.strip():
-        raise ValueError(f"paths.{key} cannot be empty")
-    command = key in {"wine", "wineserver", "xvfb"}
-    if command and "/" not in value:
-        return value
-    path = base / Path(value).expanduser()
-    # Do not let normalization hide a private component followed by "..".
-    if key in _PROTECTED_OUTPUTS and ".." in path.parts and _is_private_path(path):
-        raise ValueError(f"paths.{key} must be outside personal cloud data directories: {path}")
-    path = Path(os.path.abspath(path))
-    return str(path) if command else path
+    text = path_text(f"paths.{key}", value)
+    if key in {"wine", "wineserver", "xvfb"}:
+        return os.path.abspath(base / Path(text).expanduser()) if "/" in text else text
+    # Keep every component for the reader or writer choosing an external resource.
+    path = base / Path(text).expanduser()
+    return Path(os.path.abspath(path)) if key == "game_dir" else path
 
 
-def _read(path: Path) -> dict:
-    if not path.is_file():
-        raise FileNotFoundError(f"expected a TOML file: {path}")
-    with path.open("rb") as stream:
-        raw = stream.read(65537)
-    if len(raw) > 65536:
-        raise ValueError(f"configuration exceeds 64 KiB: {path}")
-    try:
-        return tomllib.loads(raw.decode("utf-8"))
-    except (ValueError, RecursionError) as exc:
-        raise ValueError(f"{path}: invalid TOML: {exc}") from exc
+SECTIONS: dict[str, Section] = {
+    "paths": (Paths, _path),
+    "display": (Display, None),
+    "runtime": (Runtime, None),
+    "timeouts": (Timeouts, None),
+    "admission": (Admission, _admission),
+}
+
+
+def environment(values: dict, hide_minimap: bool | None, action_report: str | Path | None) -> dict:
+    """Select the display and expand the report template only when it is used."""
+    display = _display(values["display"])
+    if hide_minimap is not None and hide_minimap is not display.hide_minimap:
+        display = replace(display, hide_minimap=_minimap(hide_minimap))
+    paths = values["paths"].copy()
+    if action_report is None:
+        template = paths["action_report"]
+        paths["action_report"] = _report_path(template, display)
+    else:
+        paths["action_report"] = Path(action_report).absolute()
+        template = None
+    return dict(
+        paths=Paths(**paths),
+        display=display,
+        runtime=_runtime(values["runtime"]),
+        timeouts=_timeouts(values["timeouts"]),
+        admission=Admission(**values["admission"]),
+        _report_template=template,
+    )
 
 
 def load_config(
@@ -425,64 +399,8 @@ def load_config(
     hide_minimap: bool | None = None,
     action_report: str | Path | None = None,
 ) -> Config:
-    """Overlay a profile on the defaults or reuse a snapshot, then select one display.
-
-    An explicit report is a literal path relative to the caller. Validate that
-    selected path instead of following aliases in an unused report template.
-    """
-    explicit = Path(action_report).absolute() if action_report is not None else None
+    """Load only the environment or reuse a caller's already validated snapshot."""
     if isinstance(path, Config):
-        if explicit is not None:
-            path = replace(
-                path, paths=replace(path.paths, action_report=explicit), _report_template=None
-            )
-        return path.with_minimap(hide_minimap)
-    files = [DEFAULT_CONFIG]
-    if path is not None:
-        override = Path(path).expanduser().absolute()
-        if override != DEFAULT_CONFIG:
-            files.append(override)
-    elif _LOCAL_CONFIG.exists() or _LOCAL_CONFIG.is_symlink():
-        files.append(_LOCAL_CONFIG)
-
-    sections = {
-        "paths": Paths,
-        "display": Display,
-        "runtime": Runtime,
-        "timeouts": Timeouts,
-        "admission": Admission,
-    }
-    values = {key: {} for key in sections}
-    for source in files:
-        for key, table in _read(source).items():
-            if key not in sections or not isinstance(table, dict):
-                raise ValueError(f"{source}: invalid configuration section {key}")
-            keys = {field.name for field in fields(sections[key])}
-            for name, value in table.items():
-                if name not in keys:
-                    raise ValueError(f"{source}: unknown setting {key}.{name}")
-                if key == "paths":
-                    value = _path(name, value, source.parent)
-                elif key == "admission" and name == "baseline_file":
-                    value = _baseline_file(value, source.parent)
-                values[key][name] = value
-    values["admission"].setdefault("baseline_sha256", None)
-    for key, cls in sections.items():
-        missing = {field.name for field in fields(cls)} - values[key].keys()
-        if missing:
-            raise ValueError(f"missing {key} settings: {sorted(missing)}")
-    display = Display(**values["display"])
-    if hide_minimap is not None:
-        display = replace(display, hide_minimap=hide_minimap)
-    paths = values["paths"]
-    report = paths["action_report"]
-    rendered = _report_path(report, display)
-    paths["action_report"] = explicit if explicit is not None else rendered
-    return Config(
-        Paths(**paths),
-        display,
-        Runtime(**values["runtime"]),
-        Timeouts(**values["timeouts"]),
-        Admission(**values["admission"]),
-        _report_template=report if explicit is None else None,
-    )
+        return path.select(hide_minimap, action_report)
+    values = load_sections(path, SECTIONS, scoped=True)
+    return Config(**environment(values, hide_minimap, action_report))

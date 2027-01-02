@@ -15,7 +15,8 @@ from threading import Event
 from unittest.mock import call, patch
 
 from isaacvision.gym.config import load_config
-from isaacvision.gym.diagnostics import compare
+from isaacvision.gym.diagnostics import compare, verify
+from tests.gym.diagnostics.test_verify import _BASELINE, _report
 
 
 class CompareTests(unittest.TestCase):
@@ -48,6 +49,19 @@ class CompareTests(unittest.TestCase):
         output.write_text("keep")
         self.assertEqual(compare.main(self.args), 1)
         self.assertEqual(output.read_text(), "keep")
+        self.pool.assert_not_called()
+
+    def test_cli_rejects_invalid_seed_and_wine_overrides_before_loading(self):
+        with patch.object(compare, "load_config") as load:
+            for option, value in (
+                ("--seed", "0"),
+                ("--seed", str(2**32)),
+                ("--wine", "   "),
+                ("--wine", "wine\nnot-a-command"),
+            ):
+                with self.subTest(option=option, value=value):
+                    self.assertEqual(compare.main([*self.args, option, value]), 1)
+            load.assert_not_called()
         self.pool.assert_not_called()
 
     def test_cli_termination_requests_worker_cleanup_and_restores_handler(self):
@@ -102,15 +116,16 @@ class CompareTests(unittest.TestCase):
         self.pool.assert_not_called()
 
     def test_cli_output_cannot_enter_a_private_directory_directly_or_via_alias(self):
-        protected = self.root / "userdata"
-        protected.mkdir()
+        protected = self.root / "steam-client" / "userdata"
+        protected.mkdir(parents=True)
         alias = self.root / "alias"
         alias.symlink_to(protected)
-        for path in (protected / "report.json", alias / "report.json"):
-            with self.subTest(path=path):
-                status = compare.main([*self.args, "--output", str(path)])
-                self.assertEqual(status, 1)
-                self.assertIn("personal cloud data", sys.stderr.getvalue())
+        with patch.dict("os.environ", {"STEAM_COMPAT_CLIENT_INSTALL_PATH": str(protected.parent)}):
+            for path in (protected / "report.json", alias / "report.json"):
+                with self.subTest(path=path):
+                    status = compare.main([*self.args, "--output", str(path)])
+                    self.assertEqual(status, 1)
+                    self.assertIn("personal cloud data", sys.stderr.getvalue())
         self.assertEqual(list(protected.iterdir()), [])
         self.pool.assert_not_called()
 
@@ -217,10 +232,16 @@ class CompareTests(unittest.TestCase):
 
     def test_explicit_output_overrides_the_unused_minimap_template(self):
         self.path.write_text('[paths]\naction_report="actions-{minimap}.json"\n')
-        (self.root / "actions-hidden.json").symlink_to(self.root / "OneDrive/unused.json")
+        synced = self.root / "synced"
+        synced.mkdir()
+        (synced / "unused.json").write_text("{}")
+        (self.root / "actions-hidden.json").symlink_to(synced / "unused.json")
         output = self.root / "new.json"
         self._complete_workers({})
-        with patch.object(compare, "check_comparison", return_value=[]) as verify:
+        with (
+            patch.dict("os.environ", {"OneDrive": str(synced)}),
+            patch.object(compare, "check_comparison", return_value=[]) as verify,
+        ):
             status = compare.main([*self.args, "--hide-minimap", "--output", str(output)])
         self.assertEqual(status, 0)
         self.assertEqual(verify.call_args.args[1].paths.action_report, output)
@@ -273,6 +294,11 @@ class CompareTests(unittest.TestCase):
         config = replace(config, paths=replace(config.paths, luasocket=core))
         hashes = compare.source_hashes(config)
         for source in (
+            "isaacvision/config/loader.py",
+            "isaacvision/config/paths.py",
+            "isaacvision/gym/config/commands.py",
+            "isaacvision/gym/config/settings.py",
+            "isaacvision/gym/observation/public.py",
             "isaacvision/gym/_paths.py",
             "isaacvision/gym/mod/main.lua",
             "isaacvision/gym/mod/metadata.xml",
@@ -287,6 +313,12 @@ class CompareTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertRegex(hashes[source], r"^[0-9a-f]{64}$")
         self.assertFalse(any(Path(source).is_absolute() for source in hashes))
+        self.assertNotIn("isaacvision/config/project.py", hashes)
+        self.assertFalse(
+            any(
+                name.startswith(("isaacvision/pretrain/", "isaacvision/models/")) for name in hashes
+            )
+        )
         self.assertEqual(hashes["socket/core.dll"], hashlib.sha256(core.read_bytes()).hexdigest())
         config.paths.game_dir.mkdir()
         (config.paths.game_dir / "isaac-ng.exe").write_bytes(b"user-supplied executable")
@@ -300,6 +332,7 @@ class CompareTests(unittest.TestCase):
         hidden = compare.source_hashes(config)
         native = compare.source_hashes(config.with_minimap(False))
         minimap_sources = {
+            "isaacvision/gym/minimap/__init__.py",
             "isaacvision/gym/minimap/build.py",
             "isaacvision/gym/minimap/metadata.xml",
         }
@@ -341,17 +374,27 @@ class CompareTests(unittest.TestCase):
             + [call(seed=567, options={"comparison_items": True})] * 3,
         )
 
-    def test_worker_does_not_send_actions_without_admission(self):
+    def test_coordinator_refuses_worker_payloads_without_reset_admission(self):
         config = load_config(self.path)
+        config = replace(config, admission=replace(config.admission, baseline_sha256=_BASELINE))
+        report = _report(config.display.pause_renders, self.runtime)
+        jobs = []
+        for control in ("mod", "keyboard"):
+            result = report[control]
+            result["metadata"].update(compare.render_settings(config))
+            job = Future()
+            job.set_result(result)
+            jobs.append(job)
+        del report["keyboard"]["episodes"][0]["admission"]
+        self.executor.submit.side_effect = jobs
         with (
-            patch.object(compare, "source_hashes", return_value={}),
-            patch.object(compare, "open_comparison") as session,
+            patch.object(verify, "source_hashes", return_value={"current": "0123"}),
+            patch.object(verify, "runtime_identity", return_value=self.runtime),
+            patch.object(compare, "monotonic_ns", side_effect=(1, report["finished_ns"])),
+            self.assertRaisesRegex(ValueError, "keyboard episode 1 admission: expected an object"),
         ):
-            env = session.return_value.__enter__.return_value
-            env.reset.return_value = (None, {"state": {}, "ready_ns": 1, "segment": "episode"})
-            with self.assertRaisesRegex(ValueError, "save admission"):
-                compare._run(config, "mod", 567)
-            env.step.assert_not_called()
+            compare.run_comparison(config, seed=report["seed"])
+        self.assertFalse(config.paths.action_report.exists())
 
     def test_reset_and_step_errors_include_worker_context_and_elapsed_time(self):
         config = load_config(self.path)

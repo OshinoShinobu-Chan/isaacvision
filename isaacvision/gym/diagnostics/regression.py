@@ -2,27 +2,30 @@
 
 import argparse
 import fcntl
-import json
 import os
 import secrets
 import shutil
 import signal
 import subprocess
 import sys
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from time import monotonic
+from types import FrameType
+from typing import NoReturn
+
+from isaacvision.config.paths import resolve_nonprivate_path
 
 from ..bridge.actions import CANDIDATES
 from ..config import Config, load_config
-from ..config.settings import check_private_path
 from ..env.launch import _pinned_save
 from ..env.sandbox import require_support
 from .compare import _publish, run_comparison
 from .replay import _check_parent, _directory, _read_regular
 from .smoke import check_throughput, check_timing
-from .verify import MAX_REPORT_BYTES, verified_actions
+from .verify import MAX_REPORT_BYTES, SCRIPTS, _verified_comparison
 
 # Fixed test cases and upper bounds, independent of the user's regular play settings.
 _SIZES = ((640, 360), (854, 480), (1280, 720))
@@ -58,13 +61,13 @@ def _check_cleanup(instances: Path) -> None:
 
 
 @contextmanager
-def _workspace(config: Config):
+def _workspace(config: Config) -> Generator[Path]:
     """Serialize local tests sharing an instance root and retain every run's evidence."""
     instances = config.paths.temp_dir
     parent = config.paths.action_report.parent
+    game_dir = config.paths.game_dir.resolve()
     for path in (instances, parent):
-        check_private_path(path)
-        if path.resolve() != path or path.is_relative_to(config.paths.game_dir.resolve()):
+        if resolve_nonprivate_path(path) != path or path.is_relative_to(game_dir):
             raise ValueError("regression directories must be real directories outside the game")
     with _directory(instances, create=True) as root:
         lock = os.open(".", os.O_RDONLY | os.O_DIRECTORY, dir_fd=root)
@@ -84,10 +87,10 @@ def _workspace(config: Config):
 
 
 @contextmanager
-def _deadline(seconds: int):
+def _deadline(seconds: int) -> Generator[None]:
     """Interrupt the coordinator through normal context unwinding on a deadline."""
 
-    def expired(_signum, _frame):
+    def expired(_signum: int, _frame: FrameType | None) -> NoReturn:
         raise TimeoutError(f"case exceeded the {seconds}s time limit")
 
     previous = signal.signal(signal.SIGALRM, expired)
@@ -108,33 +111,34 @@ def _profile(config: Config, size: tuple[int, int], directory: Path) -> Config:
     )
 
 
-def _check_actions(config: Config) -> dict:
-    """Reopen the published comparison using the public gate, then count actual receipts."""
+def _check_actions(config: Config) -> dict[str, dict[str, int]]:
+    """Reopen the published comparison and require the fixed regression coverage."""
     path = config.paths.action_report
-    if run_comparison(config) != path or verified_actions(config=config) != CANDIDATES:
-        raise ValueError("comparison did not publish the complete action set")
+    run_comparison(config)
     with _directory(path.parent) as parent:
-        report = json.loads(_read_regular(parent, path.name, MAX_REPORT_BYTES))
+        data = _read_regular(parent, path.name, MAX_REPORT_BYTES)
+    report = _verified_comparison(data, config)
     if report["seed"] != config.runtime.comparison_seed:
         raise ValueError("comparison used a different seed")
-    counts = {}
-    for side in ("mod", "keyboard"):
-        episodes = report[side]["episodes"]
-        rows = [row for episode in episodes for row in episode["rows"]]
-        masks = {row["received"] for row in rows}
-        if (len(episodes), len(rows), len(masks)) != (78, 1465, 721) or masks != set(CANDIDATES):
-            raise ValueError(f"incomplete comparison coverage: {side}")
-        counts[side] = dict(episodes=len(episodes), steps=len(rows), actions=len(masks))
-    return counts
+    # The archive gate has matched every receipt on both sides to these scripts.
+    masks = {mask for script in SCRIPTS for mask in script}
+    counts = len(SCRIPTS), sum(map(len, SCRIPTS)), len(CANDIDATES)
+    if counts != (78, 1465, 721) or masks != set(CANDIDATES):
+        raise ValueError("incomplete comparison coverage")
+    episodes, steps, actions = counts
+    return {
+        side: dict(episodes=episodes, steps=steps, actions=actions) for side in ("mod", "keyboard")
+    }
 
 
 def _run(config: Config, directory: Path) -> None:
+    cases: dict[str, dict[str, int | float | bool]] = {}
     summary = dict(
         task="regression",
         training_eligible=False,
         hide_minimap=config.display.hide_minimap,
         passed=False,
-        cases={},
+        cases=cases,
     )
     instances = config.paths.temp_dir
 
@@ -149,7 +153,7 @@ def _run(config: Config, directory: Path) -> None:
                 counts = check(*args)
         finally:
             _check_cleanup(instances)
-        summary["cases"][name] = dict(seconds=round(monotonic() - started, 3), **counts)
+        cases[name] = dict(seconds=round(monotonic() - started, 3), **counts)
         print(f"PASS {name}: {counts}", flush=True)
 
     summary["stage"] = "preflight"
@@ -172,12 +176,12 @@ def _run(config: Config, directory: Path) -> None:
         _publish(directory / "summary.json", summary)
 
 
-def _interrupt(_signum, _frame):
+def _interrupt(_signum: int, _frame: FrameType | None) -> NoReturn:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise KeyboardInterrupt
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--config", type=Path, help="Local TOML overrides")
     args = parser.parse_args(argv)

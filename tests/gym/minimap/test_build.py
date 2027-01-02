@@ -83,6 +83,25 @@ def test_build_mod_rejects_symlink_destination(tmp_path: Path) -> None:
     assert list(target.iterdir()) == []
 
 
+def test_build_mod_rejects_a_cyclic_symlink(tmp_path: Path) -> None:
+    link = tmp_path / "self"
+    link.symlink_to(link)
+    with pytest.raises(ValueError, match="symlink"):
+        build_mod(link / "mod")
+
+
+def test_builder_pins_the_parent_without_traversing_a_redirect(tmp_path, monkeypatch):
+    target = tmp_path / "other"
+    target.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(target, target_is_directory=True)
+    monkeypatch.setattr(Path, "resolve", lambda *a, **kw: pytest.fail("followed a parent link"))
+    with pytest.raises(ValueError, match="symlink"):
+        build_mod(alias / "mod")
+    assert not list(target.iterdir())
+    assert build_mod(tmp_path / "local") == tmp_path / "local"
+
+
 def test_build_mod_rejects_parent_segments_before_normalizing(tmp_path: Path) -> None:
     destination = tmp_path / "parent" / ".." / "unsafe"
     with pytest.raises(ValueError, match="'\\.\\.'"):
@@ -91,9 +110,19 @@ def test_build_mod_rejects_parent_segments_before_normalizing(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    "private", ["Steam/userdata", "OneDrive", "Documents/My Games/Binding of Isaac Repentance"]
+    "private",
+    [
+        "steam-client/userdata",
+        "synced",
+        "home/Documents/My Games/Binding of Isaac Repentance",
+    ],
 )
-def test_build_mod_rejects_cloud_and_save_locations(tmp_path: Path, private: str) -> None:
+def test_build_mod_rejects_cloud_and_save_locations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, private: str
+) -> None:
+    monkeypatch.setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", str(tmp_path / "steam-client"))
+    monkeypatch.setenv("OneDrive", str(tmp_path / "synced"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     parent = tmp_path / private
     parent.mkdir(parents=True)
     with pytest.raises(ValueError, match="outside personal cloud data"):

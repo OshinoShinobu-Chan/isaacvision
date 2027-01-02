@@ -171,9 +171,11 @@ def main(argv: list[str] | None = None) -> int:
             "an up-to-date Python 3.11 or later with tarfile data filters is required"
         )
     cfg = _load_project_config(args.config)
-    output = cfg.paths.luasocket.parent.resolve() / cfg.paths.luasocket.name
+    from isaacvision.config.paths import resolve_nonprivate_path
+
+    output = resolve_nonprivate_path(cfg.paths.luasocket)
     lua_dll = cfg.paths.game_dir / "Lua5.3.3r.dll"
-    work = cfg.paths.build_dir.resolve()
+    work = resolve_nonprivate_path(cfg.paths.build_dir)
     timeout = float(cfg.timeouts.build)
     for original, label in (
         (cfg.paths.game_dir.resolve(), "game installation"),
@@ -181,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     ):
         if work.is_relative_to(original) or output.is_relative_to(original):
             raise ValueError(f"build directory and DLL output must be outside the {label}")
-    if output.exists() or output.is_symlink():
+    if output.exists() or cfg.paths.luasocket.is_symlink():
         raise FileExistsError(f"refusing to overwrite {output}")
     license_path = output.parent / "LICENSE.luasocket"
     if output == license_path or work.is_relative_to(output) or work.is_relative_to(license_path):
